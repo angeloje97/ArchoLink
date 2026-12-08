@@ -42,6 +42,7 @@ Tools so far (read-only):
 ArchoLink/
   About/About.xml          The mod's ID card: name, packageId, supported versions. Required.
   1.7/Assemblies/          Compiled DLLs for RimWorld 1.7. The game loads every DLL here.
+  scripts/restart-archolink.bat  Dev tool: restarts RimWorld and the Claude app so a new build loads.
   Source/
     ArchoLink.sln          Open this in Visual Studio or Rider.
     ArchoLink/
@@ -74,6 +75,24 @@ dotnet build Source/ArchoLink.sln -c Release
 
 The project expects RimWorld at `B:\Steam\steamapps\common\RimWorld`. If it is somewhere else,
 pass `-p:RimWorldDir="D:\path\to\RimWorld"`.
+
+### Restarting after a new build
+
+`scripts\restart-archolink.bat` is a dev tool for contributors. RimWorld only loads a new
+`ArchoLink.dll` when it starts, and an AI client only sees the new tools after it reconnects, so the
+script restarts both:
+
+1. Closes the Claude desktop app (`claude.exe`) and RimWorld, each only if it's running. Closing
+   `claude.exe` also ends any Claude Code sessions running in a terminal, and RimWorld is closed
+   without saving, so save your colony first.
+2. Starts RimWorld through Steam.
+3. Waits (up to 10 minutes) until the MCP server answers on `localhost:7470`.
+4. Starts the Claude desktop app, whether it's the Store-style packaged install or the regular
+   installer. If it finds neither, it says so and you start Claude yourself.
+
+Pass another port as the first argument if you changed it, e.g. `scripts\restart-archolink.bat 7471`.
+It's written for the Claude desktop app, but it adapts easily to other AI clients: change
+`CLIENT_EXE` and the `:start_client` section at the bottom of the script.
 
 ## Loading it in the game
 
