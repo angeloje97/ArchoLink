@@ -1,0 +1,116 @@
+using System;
+using System.Collections;
+using System.Collections.Concurrent;
+using System.Threading.Tasks;
+using ArchoLink.Mcp;
+using UnityEngine;
+using Verse;
+
+namespace ArchoLink
+{
+    /// <summary>
+    /// RimWorld's game state is not thread-safe: it must only be touched from the game's main thread.
+    /// MCP requests arrive on background threads, so they queue their work here and wait.
+    /// MainThreadPump drains the queue once per frame on the main thread, at the main menu and in a game.
+    /// </summary>
+    public static class MainThread
+    {
+        static readonly ConcurrentQueue<Action> queue = new ConcurrentQueue<Action>();
+        static readonly ConcurrentQueue<Action> endOfFrameQueue = new ConcurrentQueue<Action>();
+
+        internal static bool HasEndOfFrameWork => !endOfFrameQueue.IsEmpty;
+
+        /// <param name="requireColony">
+        /// True for tools that read colony data. False for things that also make sense at the main menu,
+        /// like screenshots.
+        /// </param>
+        /// <param name="atEndOfFrame">
+        /// True to run after the frame has finished drawing. Reading the screen only works then;
+        /// earlier in the frame the engine has nothing finished to read.
+        /// </param>
+        public static T Run<T>(Func<T> work, bool requireColony = true, bool atEndOfFrame = false, int timeoutMs = 5000)
+        {
+            if (requireColony && Current.ProgramState != ProgramState.Playing)
+                throw new McpToolException("No colony is loaded. Load a save or start a new game first.");
+
+            var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            (atEndOfFrame ? endOfFrameQueue : queue).Enqueue(() =>
+            {
+                try { done.SetResult(work()); }
+                catch (Exception e) { done.SetException(e); }
+            });
+
+            try
+            {
+                if (!done.Task.Wait(timeoutMs))
+                    throw new McpToolException("RimWorld didn't answer in time. It may be loading or frozen.");
+            }
+            catch (AggregateException e) when (e.InnerException != null)
+            {
+                // Re-throw the original exception, not the Task wrapper.
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerException).Throw();
+            }
+            return done.Task.Result;
+        }
+
+        /// <summary>Creates the per-frame pump. Call once, on the main thread, at startup.</summary>
+        internal static void StartPump()
+        {
+            var host = new GameObject("ArchoLink.MainThreadPump");
+            UnityEngine.Object.DontDestroyOnLoad(host); // survive the switch from main menu to game and back
+            host.AddComponent<MainThreadPump>();
+        }
+
+        internal static void Pump()
+        {
+            while (queue.TryDequeue(out var action))
+                action();
+        }
+
+        internal static void PumpEndOfFrame()
+        {
+            while (endOfFrameQueue.TryDequeue(out var action))
+                action();
+        }
+    }
+
+    /// <summary>
+    /// A Unity component: the engine calls Update() on it every frame, whether you're at the main menu,
+    /// in a game, or paused. That makes it the place to run queued work.
+    /// </summary>
+    public class MainThreadPump : MonoBehaviour
+    {
+        bool endOfFrameScheduled;
+
+        void Update()
+        {
+            MainThread.Pump();
+
+            // Work that must wait until the frame is drawn (screenshots) runs in a coroutine that
+            // resumes at the end of this frame.
+            if (MainThread.HasEndOfFrameWork && !endOfFrameScheduled)
+            {
+                endOfFrameScheduled = true;
+                StartCoroutine(RunAtEndOfFrame());
+            }
+        }
+
+        IEnumerator RunAtEndOfFrame()
+        {
+            yield return new WaitForEndOfFrame();
+            endOfFrameScheduled = false;
+            MainThread.PumpEndOfFrame();
+        }
+    }
+
+    /// <summary>
+    /// Backup pump inside a loaded game, in case the component above isn't updated for some reason.
+    /// RimWorld creates one of these for every game automatically. Pumping twice per frame is harmless.
+    /// </summary>
+    public class ArchoLinkGameComponent : GameComponent
+    {
+        public ArchoLinkGameComponent(Game game) { }
+
+        public override void GameComponentUpdate() => MainThread.Pump();
+    }
+}

@@ -1,0 +1,44 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+*.pdb
+
+# Keep the compiled mod assemblies RimWorld loads (e.g. 1.5/Assemblies/ArchoLink.dll)
+!**/Assemblies/
+!**/Assemblies/*.dll
+
+# IDE / editor
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+*.swp
+*~
+
+# NuGet
+*.nupkg
+packages/
+project.lock.json
+project.fragment.lock.json
+
+# Test / coverage output
+TestResults/
+coverage*/
+*.coverage
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Secrets / local config
+.env
+*.local.json

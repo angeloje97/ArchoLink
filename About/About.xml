@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>ArchoLink</name>
+  <author>Angelo</author>
+  <packageId>Angelo.ArchoLink</packageId>
+  <description>Hosts an MCP server so AI agents like Claude Code can read and manage your colony's work tab, schedules, and policies.
+
+To connect, open Options > Mod settings > ArchoLink and follow the steps there.</description>
+  <supportedVersions>
+    <li>1.7</li>
+  </supportedVersions>
+</ModMetaData>

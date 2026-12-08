@@ -1,0 +1,129 @@
+﻿using System;
+using ArchoLink.Mcp;
+using ArchoLink.Tools;
+using UnityEngine;
+using RimWorld;
+using Verse;
+
+namespace ArchoLink
+{
+    /// <summary>
+    /// Entry point. RimWorld creates one instance of every Mod subclass when it loads
+    /// the mod's assemblies, so this constructor runs very early, before the main menu.
+    /// Having a Mod subclass also gives the mod its page under Options > Mod settings.
+    /// </summary>
+    public class ArchoLinkMod : Mod
+    {
+        public static ArchoLinkSettings Settings { get; private set; }
+
+        string portBuffer;
+
+        public ArchoLinkMod(ModContentPack content) : base(content)
+        {
+            Settings = GetSettings<ArchoLinkSettings>();
+        }
+
+        public override string SettingsCategory() => "ArchoLink";
+
+        public override void DoSettingsWindowContents(Rect inRect)
+        {
+            var list = new Listing_Standard();
+            list.Begin(inRect);
+
+            // Server status
+            Text.Font = GameFont.Medium;
+            list.Label("MCP server");
+            Text.Font = GameFont.Small;
+            if (ArchoLinkStartup.Server != null)
+                list.Label($"Running at {ArchoLinkStartup.Server.Url}");
+            else
+                list.Label($"Not running: {ArchoLinkStartup.StartError ?? "starting..."}");
+
+            list.Gap();
+            list.TextFieldNumericLabeled("Port", ref Settings.port, ref portBuffer, 1024, 65535);
+            if (ArchoLinkStartup.Server != null && Settings.port != ArchoLinkStartup.Server.Port)
+                list.Label("Restart RimWorld to use the new port, then run the connect command again.");
+
+            list.Gap();
+            list.CheckboxLabeled("Archotech Vision", ref Settings.archotechVision,
+                "Lets connected AI assistants capture the game window to see what's happening in your colony.");
+
+            // Connect steps
+            list.GapLine();
+            Text.Font = GameFont.Medium;
+            list.Label("Connect Claude Code");
+            Text.Font = GameFont.Small;
+
+            string command = ConnectCommand(Settings.port);
+            list.Label("1. Open a terminal (PowerShell) and run this once:");
+            list.TextEntry(command);
+            if (list.ButtonText("Copy command"))
+            {
+                GUIUtility.systemCopyBuffer = command;
+                Messages.Message("Copied the connect command to the clipboard.", MessageTypeDefOf.NeutralEvent, historical: false);
+            }
+            list.Gap();
+            list.Label("2. Keep RimWorld running with a colony loaded.");
+            list.Label("3. Start Claude Code and type /mcp to check that \"archolink\" is connected.");
+            list.Label("4. Ask Claude about your colony, for example: \"List my colonists and their work priorities.\"");
+
+            list.End();
+        }
+
+        public static string ConnectCommand(int port) =>
+            $"claude mcp add --transport http --scope user archolink http://localhost:{port}/mcp";
+    }
+
+    /// <summary>Saved settings. ExposeData is how RimWorld reads and writes them to its config folder.</summary>
+    public class ArchoLinkSettings : ModSettings
+    {
+        public const int DefaultPort = 7470;
+        public int port = DefaultPort;
+
+        /// <summary>When on, the take_screenshot tool is offered to connected AI assistants. Off by default.</summary>
+        public bool archotechVision = false;
+
+        public override void ExposeData()
+        {
+            Scribe_Values.Look(ref port, "port", DefaultPort);
+            Scribe_Values.Look(ref archotechVision, "archotechVision", false);
+        }
+    }
+
+    /// <summary>
+    /// Classes marked [StaticConstructorOnStartup] get their static constructor run once
+    /// all Defs are loaded. The MCP server starts here and keeps running until the game closes.
+    /// </summary>
+    [StaticConstructorOnStartup]
+    public static class ArchoLinkStartup
+    {
+        public static McpServer Server { get; private set; }
+        public static string StartError { get; private set; }
+
+        static ArchoLinkStartup()
+        {
+            try { MainThread.StartPump(); }
+            catch (Exception e) { Log.Error($"[ArchoLink] Could not start the main-menu update hook: {e.Message}"); }
+
+            int port = ArchoLinkMod.Settings?.port ?? ArchoLinkSettings.DefaultPort;
+            try
+            {
+                var server = new McpServer(port, message => Log.Warning(message))
+                {
+                    Instructions = "ArchoLink connects you to a running RimWorld game. " +
+                                   "Call list_colonists first to get colonist names and ids.",
+                };
+                ColonyTools.Register(server);
+                ScreenshotTool.Register(server);
+                server.Start();
+                Server = server;
+                Log.Message($"[ArchoLink] MCP server listening at {server.Url}");
+            }
+            catch (Exception e)
+            {
+                StartError = $"could not use port {port} ({e.Message}). Pick another port below and restart.";
+                Log.Error($"[ArchoLink] Could not start the MCP server on port {port}: {e.Message}");
+            }
+        }
+    }
+}
