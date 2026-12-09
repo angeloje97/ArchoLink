@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "archolink-team-chat": {
+      "command": "node",
+      "args": [
+        "C:\\WorkSpace\\Rimworld Mods\\ArchoLink\\tools\\team-chat\\index.js"
+      ]
+    }
+  }
+}

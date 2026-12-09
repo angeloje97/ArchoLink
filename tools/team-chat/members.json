@@ -1,0 +1,8 @@
+[
+  { "handle": "@boss", "displayName": "AJ", "role": "Product owner and lead", "aliases": [], "canPost": true },
+  { "handle": "@jarvis", "displayName": "Knockoff Jarvis", "role": "QA and project manager", "aliases": ["@kj"], "canPost": true },
+  { "handle": "@friendly-ultron", "displayName": "Friendly Ultron", "role": "Senior engineer", "aliases": ["@fu"], "canPost": true },
+  { "handle": "@teenage-ultron", "displayName": "Teenage Ultron", "role": "Mid-level engineer", "aliases": ["@tu"], "canPost": true },
+  { "handle": "@baby-ultron", "displayName": "Baby Ultron", "role": "Junior engineer", "aliases": ["@bu"], "canPost": true },
+  { "handle": "@all", "displayName": "Everyone", "role": "Broadcast to all teammates", "aliases": [], "canPost": false }
+]

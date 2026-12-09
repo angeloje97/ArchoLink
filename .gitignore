@@ -42,3 +42,6 @@ Desktop.ini
 # Secrets / local config
 .env
 *.local.json
+
+# Local team chat log and read-state
+.team/

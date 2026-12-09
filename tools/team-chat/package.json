@@ -1,0 +1,11 @@
+{
+  "name": "archolink-team-chat",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local stdio MCP server and CLI for ArchoLink team chat (.team/chat.md).",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test test.js",
+    "chat": "node cli.js"
+  }
+}
