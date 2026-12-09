@@ -29,6 +29,8 @@ namespace ArchoLink.Connect
         public static readonly List<ConnectGuide> All = new List<ConnectGuide>
         {
             new ConnectGuide { Title = "Claude desktop app (Chat and Code tabs)", Draw = DrawClaudeDesktop },
+            // Add more apps here (e.g. Codex, VS Code agents): a title and a Draw method below.
+            new ConnectGuide { Title = "Other apps (ChatGPT, Codex, VS Code, ...)", Draw = DrawOtherApps },
         };
 
         // Which sections are open. Kept for the game session only; everything starts collapsed.
@@ -127,8 +129,26 @@ namespace ArchoLink.Connect
             list.Label("Check it in a Code session by typing /mcp: \"archolink\" should be listed as connected.");
 
             list.Gap(4f);
+            list.Label("Tip: talk to Claude with voice mode while you play, so you don't have to leave the game to type.");
+            list.Gap(4f);
             list.Label("Changed the port? Make a new plugin file and upload it again (replace the old one), " +
                        "or run the command again.");
+        }
+
+        // ---------------------------------------------------------------- Any other app
+
+        static void DrawOtherApps(Listing_Standard list, int port)
+        {
+            list.Label("Any app that can use a local MCP server can connect. The easiest way: press \"Copy setup prompt\" " +
+                       "under \"Connect any AI app\" above, paste it into the app, and follow along. The AI works out your " +
+                       "setup and walks you through it.");
+            list.Gap(4f);
+            list.Label($"Doing it yourself: add an MCP server named \"archolink\" with the URL http://localhost:{port}/mcp " +
+                       "(Streamable HTTP, no login). If the app can only start command-based servers, use the command " +
+                       $"npx -y mcp-remote http://localhost:{port}/mcp (needs Node.js 20.18 or newer).");
+            list.Gap(4f);
+            list.Label("Avoid \"custom connector\" or remote URL options that run in the company's cloud: they can't reach your PC. " +
+                       "Start RimWorld first, then fully restart the app so it loads ArchoLink's tools.");
         }
 
         public static string PluginMcpJson(int port) =>
