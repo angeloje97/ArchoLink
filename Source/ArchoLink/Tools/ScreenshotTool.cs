@@ -23,6 +23,7 @@ namespace ArchoLink.Tools
                     "Capture the RimWorld game window exactly as the player sees it, including the UI, and return it " +
                     "as an image. Use it to look at the map, a colonist, or an open menu. Works in a colony and at the main menu. " +
                     "The player must have enabled Archotech Vision in the ArchoLink mod settings.",
+                ReadOnly = true,
                 InputSchema = new JsonObject
                 {
                     ["type"] = "object",

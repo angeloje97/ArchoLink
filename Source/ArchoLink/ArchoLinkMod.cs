@@ -18,6 +18,11 @@ namespace ArchoLink
 
         string portBuffer;
 
+        // The page can be taller than the window once tutorials are open, so it sits in a scroll view.
+        // IMGUI needs the content height up front; we use the height measured on the previous frame.
+        Vector2 scrollPosition;
+        float contentHeight = 1200f;
+
         public ArchoLinkMod(ModContentPack content) : base(content)
         {
             Settings = GetSettings<ArchoLinkSettings>();
@@ -27,8 +32,10 @@ namespace ArchoLink
 
         public override void DoSettingsWindowContents(Rect inRect)
         {
+            Rect viewRect = new Rect(0f, 0f, inRect.width - 16f, Mathf.Max(contentHeight, inRect.height));
+            Widgets.BeginScrollView(inRect, ref scrollPosition, viewRect);
             var list = new Listing_Standard();
-            list.Begin(inRect);
+            list.Begin(viewRect);
 
             // Server status
             Text.Font = GameFont.Medium;
@@ -48,26 +55,35 @@ namespace ArchoLink
             list.CheckboxLabeled("Archotech Vision", ref Settings.archotechVision,
                 "Lets connected AI assistants capture the game window to see what's happening in your colony.");
 
-            // Connect steps
+            // Change log
             list.GapLine();
             Text.Font = GameFont.Medium;
-            list.Label("Connect Claude Code");
+            list.Label("Change log");
             Text.Font = GameFont.Small;
-
-            string command = ConnectCommand(Settings.port);
-            list.Label("1. Open a terminal (PowerShell) and run this once:");
-            list.TextEntry(command);
-            if (list.ButtonText("Copy command"))
+            if (Current.Game != null)
             {
-                GUIUtility.systemCopyBuffer = command;
-                Messages.Message("Copied the connect command to the clipboard.", MessageTypeDefOf.NeutralEvent, historical: false);
+                int count = Changes.ChangeLog.ForCurrentGame?.Records.Count ?? 0;
+                list.Label($"Every change an AI assistant makes is recorded with this colony's save and can be undone. {count} entries so far.");
+                if (list.ButtonText("Open change log"))
+                    Find.WindowStack.Add(new Changes.Dialog_ChangeLog());
             }
-            list.Gap();
-            list.Label("2. Keep RimWorld running with a colony loaded.");
-            list.Label("3. Start Claude Code and type /mcp to check that \"archolink\" is connected.");
-            list.Label("4. Ask Claude about your colony, for example: \"List my colonists and their work priorities.\"");
+            else
+            {
+                list.Label("Every change an AI assistant makes is recorded with the colony's save. Load a colony to see its change log.");
+            }
 
+            // Per-app connect tutorials (collapsible; see Connect/ConnectGuides.cs to add an app)
+            list.GapLine();
+            Text.Font = GameFont.Medium;
+            list.Label("Connect an AI app");
+            Text.Font = GameFont.Small;
+            list.Label("Click an app to see how to connect it. Keep RimWorld running with a colony loaded while you use it.");
+            list.Gap(4f);
+            Connect.ConnectGuides.DrawAll(list, Settings.port);
+
+            contentHeight = list.CurHeight + 12f;
             list.End();
+            Widgets.EndScrollView();
         }
 
         public static string ConnectCommand(int port) =>
@@ -106,15 +122,32 @@ namespace ArchoLink
             catch (Exception e) { Log.Error($"[ArchoLink] Could not start the main-menu update hook: {e.Message}"); }
 
             int port = ArchoLinkMod.Settings?.port ?? ArchoLinkSettings.DefaultPort;
+            McpServer server;
             try
             {
-                var server = new McpServer(port, message => Log.Warning(message))
+                server = new McpServer(port, message => Log.Warning(message))
                 {
                     Instructions = "ArchoLink connects you to a running RimWorld game. " +
-                                   "Call list_colonists first to get colonist names and ids.",
+                                   "Call list_colonists first to get colonist names and ids. " +
+                                   "Every change a tool makes is logged and can be reverted with undo (and re-applied with redo); " +
+                                   "get_change_log shows the history.",
                 };
                 ColonyTools.Register(server);
                 ScreenshotTool.Register(server);
+                WorkTools.Register(server);
+                ChangeTools.Register(server);
+                Tools.Policies.PolicyTools.Register(server);
+            }
+            catch (Exception e)
+            {
+                // A programming mistake in a tool definition, not something the player can fix.
+                StartError = $"a tool failed to register ({e.Message}). See the debug log.";
+                Log.Error($"[ArchoLink] Could not set up the MCP tools: {e}");
+                return;
+            }
+
+            try
+            {
                 server.Start();
                 Server = server;
                 Log.Message($"[ArchoLink] MCP server listening at {server.Url}");

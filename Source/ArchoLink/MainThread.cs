@@ -104,13 +104,24 @@ namespace ArchoLink
     }
 
     /// <summary>
-    /// Backup pump inside a loaded game, in case the component above isn't updated for some reason.
-    /// RimWorld creates one of these for every game automatically. Pumping twice per frame is harmless.
+    /// ArchoLink's per-game data. RimWorld creates one of these for every game automatically (also for
+    /// saves made before ArchoLink was installed) and calls ExposeData when the game is saved or loaded.
+    /// It holds the change log, so the log is stored inside the save file.
+    /// It is also a backup pump for the main-thread queue; pumping twice per frame is harmless.
     /// </summary>
     public class ArchoLinkGameComponent : GameComponent
     {
+        public Changes.ChangeLog ChangeLog = new Changes.ChangeLog();
+
         public ArchoLinkGameComponent(Game game) { }
 
         public override void GameComponentUpdate() => MainThread.Pump();
+
+        public override void ExposeData()
+        {
+            Scribe_Deep.Look(ref ChangeLog, "changeLog");
+            if (Scribe.mode == LoadSaveMode.PostLoadInit && ChangeLog == null)
+                ChangeLog = new Changes.ChangeLog();
+        }
     }
 }

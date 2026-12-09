@@ -16,7 +16,33 @@ claude mcp add --transport http --scope user archolink http://localhost:7470/mcp
 Then, with RimWorld running and a colony loaded, start Claude Code and ask something like
 "list my colonists and their work priorities". Run `/mcp` inside Claude Code to check that it's connected.
 
-Tools so far (read-only):
+### Claude desktop app (Chat tab)
+
+Connectors in the Claude app are called from Anthropic's servers, which can't reach `localhost`. Use a
+plugin instead: its MCP server is started on your PC by the desktop app (it runs
+`npx -y mcp-remote http://localhost:7470/mcp`, so Node.js must be installed). The settings page has a
+**Save plugin file** button that writes `archolink-plugin.zip` to the Desktop, and a prompt you can give
+Claude to build the same file. Upload it under Settings > Plugins > Browse plugins > Add > Upload plugin.
+The plugin also covers the Code tab, so don't add both the plugin and the `claude mcp add` entry.
+
+The settings page shows these steps as collapsible per-app sections. To add another app, add an entry
+to `ConnectGuides.All` in `Source/ArchoLink/Connect/ConnectGuides.cs`.
+
+### When the tool list changes
+
+The server tells connected clients when its tool list changes, using MCP's
+`notifications/tools/list_changed`. It declares `tools.listChanged: true` on `initialize`, and pushes
+the notification over the event stream each client opens with `GET /mcp`. Clients that support it
+(Claude Code does) then fetch the new list on their own, with no restart. It fires when:
+
+- a tool is added with `server.AddTool` or removed with `server.RemoveTool` while the server is running, or
+- a tool's `IsEnabled` switch changes its answer, for example a tool tied to a mod setting. The server
+  checks these about once a second; call `server.NotifyToolsChangedIfNeeded()` to tell clients right away.
+
+It can't help with a **new build**: new or changed tool code is in the DLL, and RimWorld only loads a DLL
+when it starts. Restarting RimWorld also drops the connection; see "Restarting after a new build" under Building.
+
+Tools so far:
 
 | Tool | What it does |
 | --- | --- |
@@ -24,12 +50,46 @@ Tools so far (read-only):
 | `get_colonist_info` | One colonist in depth: backstory, traits, skills/passions, mood and thoughts, needs, health, gear, policies |
 | `take_screenshot` | Captures the game window as an image. Always listed, but only captures while **Archotech Vision** is ticked in the mod settings (off by default); otherwise it says it's disabled |
 | `get_work_priorities` | The Work tab: every colonist's priority per work type (optional `colonist` filter) |
+| `set_work_priorities` | Changes one colonist's Work tab priorities. Logged and undoable |
+| `undo` | Undoes the latest change (or one by `actionId`). Refuses if the game changed since, unless `force` |
+| `redo` | Re-applies the latest undone change (or one by `actionId`) |
+| `get_change_log` | The colony's history of changes, newest first, with each action's individual changes |
+| `list_policies` | Apparel, food, drug and reading policies with ids, the default, and how many colonists follow each |
+| `get_policy` | One policy: allowed and forbidden items, special filters, followers; apparel hit point/quality limits; drug settings per drug; reading book effects |
+| `find_policies_by_items` | Policies that allow all the given items, and those that forbid all of them |
+| `list_colonists_by_policy` | Colonists following one policy |
+| `list_colonists_by_item` | Colonists whose policy allows an item, and those whose policy forbids it |
+| `create_policy` | New policy (game defaults, or a copy of another). Logged and undoable |
+| `edit_policy` | Rename, allow/forbid items or categories, special filters, apparel hit points and quality, drug settings. Logged and undoable |
+| `delete_policy` | Deletes a policy, moving its followers to a replacement. Undo restores the policy and its followers |
+| `assign_policy` | Assigns a policy to a list of colonists (or all). Logged and undoable |
+
+Policy tools live in `Source/ArchoLink/Tools/Policies/`. `PolicyKind.cs` hides the differences between
+the four kinds (RimWorld stores each in its own database with its own classes), `PolicyChanges.cs`
+holds the undoable changes, and `PolicyTools.cs` the tools. Only apparel policies have hit point and
+quality limits in RimWorld; drug policies have per-drug settings instead of an item list.
+
+### Change log, undo and redo
+
+Every change an AI makes goes through `Source/ArchoLink/Changes/ChangeLog.cs`. A tool describes each
+edit as a `Change` (before and after value), and `ChangeLog.Apply` writes them and records one
+*action* in the log. `undo` restores the before values and adds an *undo* entry that points at the
+action's id; `redo` does the opposite. Before undoing, each change checks the game still has the value
+the action wrote, so an undo never silently overwrites something the player changed by hand.
+
+The log is saved inside the colony's save file (by `ArchoLinkGameComponent`), keeps the latest 1000
+entries, and can be viewed in game: **Options > Mod settings > ArchoLink > Open change log**. Actions
+with many changes are collapsed; click **+** to see each one, and use the Undo/Redo buttons there.
+
+Adding a tool? Read `CLAUDE.md` and the `add-mcp-tool` skill in `.claude/skills/` first.
 
 ### How the server works
 
 - `Source/ArchoLink/Mcp/McpServer.cs` is a small MCP server over HTTP. Claude Code POSTs one JSON-RPC
-  message per request (`initialize`, `tools/list`, `tools/call`) and gets the answer back. It knows
-  nothing about RimWorld, so it can be tested outside the game.
+  message per request (`initialize`, `tools/list`, `tools/call`) and gets the answer back. It also
+  keeps a `GET /mcp` event stream open to each client for notifications (see above), and gives each
+  client a session id (`Mcp-Session-Id`) that `DELETE /mcp` ends. It knows nothing about RimWorld, so it
+  can be tested outside the game.
 - `Source/ArchoLink/MainThread.cs`: requests arrive on background threads, but RimWorld's game data
   may only be touched from the game's main thread. Tools queue their work with `MainThread.Run(...)`,
   and a `GameComponent` runs the queue every frame (also while paused).
@@ -50,6 +110,8 @@ ArchoLink/
       ArchoLinkMod.cs      Entry point code; starts the MCP server.
       MainThread.cs        Runs game reads/writes safely on RimWorld's main thread.
       Mcp/McpServer.cs     The MCP server itself.
+      Changes/             Change log, undo/redo, and the log window.
+      Connect/             Per-app connect tutorials on the settings page, and the plugin file maker.
       Tools/               The tools the AI can call.
 ```
 

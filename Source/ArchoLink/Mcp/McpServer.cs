@@ -17,6 +17,13 @@ namespace ArchoLink.Mcp
         public string Description;
         public JsonObject InputSchema;
 
+        /// <summary>
+        /// Required. True if the tool only reads the game. False if it changes anything: then it must make
+        /// its changes through ChangeLog.Apply so they are logged and can be undone (see CLAUDE.md).
+        /// Sent to the AI as the MCP readOnlyHint annotation.
+        /// </summary>
+        public bool? ReadOnly;
+
         /// <summary>Returns JSON that is sent back to the AI as text. Use this or ContentHandler.</summary>
         public Func<JsonObject, JsonNode> Handler;
 
@@ -26,6 +33,9 @@ namespace ArchoLink.Mcp
         /// <summary>
         /// Optional on/off switch, checked on every request. When it returns false the tool is left out
         /// of tools/list and can't be called, as if it didn't exist. Leave null for always on.
+        /// It is also polled from a background thread about once a second, and connected clients are sent
+        /// notifications/tools/list_changed when the answer changes, so it must be cheap and thread-safe
+        /// (reading a saved setting is fine; touching game data is not).
         /// </summary>
         public Func<bool> IsEnabled;
 
@@ -49,14 +59,22 @@ namespace ArchoLink.Mcp
     }
 
     /// <summary>
-    /// A small MCP server using the "Streamable HTTP" transport: the client POSTs one JSON-RPC
-    /// message to /mcp and gets the JSON-RPC reply back in the HTTP response.
+    /// A small MCP server using the "Streamable HTTP" transport:
+    /// - POST /mcp: the client sends one JSON-RPC message and gets the JSON-RPC reply back in the response.
+    /// - GET /mcp: the client opens a long-lived Server-Sent Events stream. The server uses it to push
+    ///   notifications, such as notifications/tools/list_changed when the tool list changes.
+    /// - DELETE /mcp: the client ends its session.
     ///
     /// It deliberately knows nothing about RimWorld. Game access lives in the tools, which keeps this
     /// class testable outside the game.
     /// </summary>
     public sealed class McpServer
     {
+        const string SessionHeader = "Mcp-Session-Id";
+        // How often the background thread checks for tool changes and pings open streams.
+        const int WatchIntervalMs = 1000;
+        const int KeepAliveEveryTicks = 15;
+
         // Newest first. If the client asks for one of these we answer with it; otherwise we offer the newest.
         static readonly string[] SupportedProtocolVersions = { "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" };
         // Relaxed escaping keeps ' + < > & readable instead of turning them into '-style codes.
@@ -71,9 +89,18 @@ namespace ArchoLink.Mcp
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         };
 
+        // Tools can be added, removed or toggled while clients are connected, so every access takes this lock.
+        readonly object toolsLock = new object();
         readonly Dictionary<string, McpTool> tools = new Dictionary<string, McpTool>();
         readonly HttpListener listener = new HttpListener();
         readonly Action<string> logWarning;
+
+        // Open event streams (GET /mcp), keyed by session id. A session can have more than one.
+        readonly object streamsLock = new object();
+        readonly Dictionary<string, List<EventStream>> streams = new Dictionary<string, List<EventStream>>();
+
+        // The tool names clients were last told about, to notice when the list changes.
+        string lastToolSignature;
 
         public int Port { get; }
         public string Url => $"http://localhost:{Port}/mcp";
@@ -87,19 +114,106 @@ namespace ArchoLink.Mcp
             listener.Prefixes.Add($"http://localhost:{port}/");
         }
 
-        /// <summary>Register tools before calling Start.</summary>
-        public void AddTool(McpTool tool) => tools[tool.Name] = tool;
+        /// <summary>
+        /// Register a tool. Usually done before Start; if the server is already running, connected
+        /// clients are told the tool list changed.
+        /// </summary>
+        public void AddTool(McpTool tool)
+        {
+            if (tool.ReadOnly == null)
+                throw new InvalidOperationException(
+                    $"Tool '{tool.Name}' must set ReadOnly: true if it only reads the game, false if it changes it " +
+                    "(and then it must go through ChangeLog.Apply).");
+            lock (toolsLock) tools[tool.Name] = tool;
+            NotifyToolsChangedIfNeeded();
+        }
+
+        /// <summary>Unregister a tool. Connected clients are told the tool list changed.</summary>
+        public bool RemoveTool(string name)
+        {
+            bool removed;
+            lock (toolsLock) removed = tools.Remove(name);
+            if (removed) NotifyToolsChangedIfNeeded();
+            return removed;
+        }
+
+        /// <summary>
+        /// Call after changing something an IsEnabled switch reads (for example a mod setting) to tell clients
+        /// right away. Optional: the background check would notice within about a second anyway.
+        /// </summary>
+        public void NotifyToolsChangedIfNeeded()
+        {
+            string signature = ToolSignature();
+            string previous = Interlocked.Exchange(ref lastToolSignature, signature);
+            if (previous == null || previous == signature) return; // not started yet, or nothing changed
+            Broadcast(new JsonObject { ["jsonrpc"] = "2.0", ["method"] = "notifications/tools/list_changed" });
+        }
 
         public void Start()
         {
+            lastToolSignature = ToolSignature();
             listener.Start();
-            var thread = new Thread(AcceptLoop) { IsBackground = true, Name = "ArchoLink MCP" };
-            thread.Start();
+            new Thread(AcceptLoop) { IsBackground = true, Name = "ArchoLink MCP" }.Start();
+            new Thread(WatchLoop) { IsBackground = true, Name = "ArchoLink MCP watch" }.Start();
         }
 
         public void Stop()
         {
             try { listener.Stop(); } catch { /* already stopped */ }
+            lock (streamsLock)
+            {
+                foreach (var list in streams.Values)
+                    foreach (var stream in list) stream.Close();
+                streams.Clear();
+            }
+        }
+
+        /// <summary>Tools that clients can currently see, in registration order.</summary>
+        List<McpTool> EnabledTools()
+        {
+            List<McpTool> snapshot;
+            lock (toolsLock) snapshot = new List<McpTool>(tools.Values);
+            var enabled = new List<McpTool>(snapshot.Count);
+            foreach (var tool in snapshot)
+            {
+                bool on;
+                try { on = tool.Enabled; }
+                catch (Exception e) { logWarning($"[ArchoLink] IsEnabled for '{tool.Name}' threw: {e.Message}"); on = false; }
+                if (on) enabled.Add(tool);
+            }
+            return enabled;
+        }
+
+        McpTool FindEnabledTool(string name)
+        {
+            McpTool tool;
+            lock (toolsLock) tools.TryGetValue(name, out tool);
+            if (tool == null) return null;
+            try { return tool.Enabled ? tool : null; }
+            catch { return null; }
+        }
+
+        string ToolSignature()
+        {
+            var names = new StringBuilder();
+            foreach (var tool in EnabledTools()) names.Append(tool.Name).Append('\n');
+            return names.ToString();
+        }
+
+        void WatchLoop()
+        {
+            int tick = 0;
+            while (listener.IsListening)
+            {
+                Thread.Sleep(WatchIntervalMs);
+                try
+                {
+                    NotifyToolsChangedIfNeeded();
+                    // An SSE comment line keeps idle connections open and lets us notice closed ones.
+                    if (++tick % KeepAliveEveryTicks == 0) BroadcastRaw(": keep-alive\n\n");
+                }
+                catch (Exception e) { logWarning("[ArchoLink] MCP watch loop: " + e.Message); }
+            }
         }
 
         void AcceptLoop()
@@ -123,10 +237,13 @@ namespace ArchoLink.Mcp
                 if (!IsLocalOrigin(request.Headers["Origin"])) { SendStatus(response, 403); return; }
                 if (request.Url.AbsolutePath.TrimEnd('/') != "/mcp") { SendStatus(response, 404); return; }
 
-                // GET would open a server-to-client event stream. We never push messages, so we don't offer one.
+                string sessionId = request.Headers[SessionHeader];
+
+                if (request.HttpMethod == "GET") { OpenEventStream(response, sessionId); return; }
+                if (request.HttpMethod == "DELETE") { EndSession(sessionId); SendStatus(response, 200); return; }
                 if (request.HttpMethod != "POST")
                 {
-                    response.AddHeader("Allow", "POST");
+                    response.AddHeader("Allow", "GET, POST, DELETE");
                     SendStatus(response, 405);
                     return;
                 }
@@ -146,6 +263,13 @@ namespace ArchoLink.Mcp
 
                 JsonNode id = obj["id"]?.DeepClone();
                 string method = obj["method"]?.GetValue<string>();
+
+                // A session id lets the client tie its event stream (GET) to this conversation. We hand one out
+                // on initialize. Unknown ids on later requests are accepted rather than rejected, so a client
+                // keeps working after RimWorld restarts and forgets its sessions.
+                if (method == "initialize")
+                    response.AddHeader(SessionHeader, Guid.NewGuid().ToString("N"));
+
                 SendJson(response, Dispatch(id, method, obj["params"] as JsonObject));
             }
             catch (Exception e)
@@ -166,7 +290,8 @@ namespace ArchoLink.Mcp
                     var result = new JsonObject
                     {
                         ["protocolVersion"] = version,
-                        ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
+                        // listChanged: we send notifications/tools/list_changed over the GET event stream.
+                        ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = true } },
                         ["serverInfo"] = new JsonObject { ["name"] = "archolink", ["version"] = "0.1.0" },
                     };
                     if (!string.IsNullOrEmpty(Instructions)) result["instructions"] = Instructions;
@@ -177,14 +302,14 @@ namespace ArchoLink.Mcp
                 case "tools/list":
                 {
                     var list = new JsonArray();
-                    foreach (var tool in tools.Values)
+                    foreach (var tool in EnabledTools())
                     {
-                        if (!tool.Enabled) continue;
                         list.Add(new JsonObject
                         {
                             ["name"] = tool.Name,
                             ["description"] = tool.Description,
                             ["inputSchema"] = tool.InputSchema.DeepClone(),
+                            ["annotations"] = new JsonObject { ["readOnlyHint"] = tool.ReadOnly == true },
                         });
                     }
                     return Result(id, new JsonObject { ["tools"] = list });
@@ -199,7 +324,8 @@ namespace ArchoLink.Mcp
         JsonObject CallTool(JsonNode id, JsonObject parameters)
         {
             string name = parameters?["name"]?.GetValue<string>();
-            if (name == null || !tools.TryGetValue(name, out var tool) || !tool.Enabled)
+            McpTool tool = name == null ? null : FindEnabledTool(name);
+            if (tool == null)
                 return Error(id, -32602, "Unknown tool: " + name);
 
             var arguments = parameters["arguments"] as JsonObject ?? new JsonObject();
@@ -221,6 +347,111 @@ namespace ArchoLink.Mcp
                 return Result(id, ToolResult("Internal error: " + e.Message, isError: true));
             }
         }
+
+        // ---- Event streams (server-to-client messages) ----
+
+        void OpenEventStream(HttpListenerResponse response, string sessionId)
+        {
+            response.StatusCode = 200;
+            response.ContentType = "text/event-stream";
+            response.SendChunked = true;
+            response.AddHeader("Cache-Control", "no-cache");
+            if (!string.IsNullOrEmpty(sessionId)) response.AddHeader(SessionHeader, sessionId);
+
+            var stream = new EventStream(response);
+            // Send something right away so the client sees the stream is open.
+            if (!stream.Write(": connected\n\n")) return;
+
+            string key = sessionId ?? "";
+            lock (streamsLock)
+            {
+                if (!streams.TryGetValue(key, out var list)) streams[key] = list = new List<EventStream>();
+                list.Add(stream);
+            }
+            // Return without closing: the response stays open until the client disconnects or the session ends.
+        }
+
+        void EndSession(string sessionId)
+        {
+            if (string.IsNullOrEmpty(sessionId)) return;
+            List<EventStream> list;
+            lock (streamsLock)
+            {
+                if (!streams.TryGetValue(sessionId, out list)) return;
+                streams.Remove(sessionId);
+            }
+            foreach (var stream in list) stream.Close();
+        }
+
+        void Broadcast(JsonObject message) =>
+            BroadcastRaw("event: message\ndata: " + message.ToJsonString(Compact) + "\n\n");
+
+        void BroadcastRaw(string text)
+        {
+            var all = new List<KeyValuePair<string, EventStream>>();
+            lock (streamsLock)
+                foreach (var pair in streams)
+                    foreach (var stream in pair.Value) all.Add(new KeyValuePair<string, EventStream>(pair.Key, stream));
+
+            foreach (var pair in all)
+            {
+                if (pair.Value.Write(text)) continue;
+                // The client went away: forget the stream.
+                lock (streamsLock)
+                {
+                    if (streams.TryGetValue(pair.Key, out var list))
+                    {
+                        list.Remove(pair.Value);
+                        if (list.Count == 0) streams.Remove(pair.Key);
+                    }
+                }
+            }
+        }
+
+        /// <summary>One open GET /mcp response that we write Server-Sent Events into.</summary>
+        sealed class EventStream
+        {
+            readonly HttpListenerResponse response;
+            readonly object writeLock = new object();
+            bool closed;
+
+            public EventStream(HttpListenerResponse response) => this.response = response;
+
+            /// <summary>Returns false if the stream is closed or the write failed.</summary>
+            public bool Write(string text)
+            {
+                lock (writeLock)
+                {
+                    if (closed) return false;
+                    try
+                    {
+                        byte[] bytes = Encoding.UTF8.GetBytes(text);
+                        response.OutputStream.Write(bytes, 0, bytes.Length);
+                        response.OutputStream.Flush();
+                        return true;
+                    }
+                    catch
+                    {
+                        CloseLocked();
+                        return false;
+                    }
+                }
+            }
+
+            public void Close()
+            {
+                lock (writeLock) CloseLocked();
+            }
+
+            void CloseLocked()
+            {
+                if (closed) return;
+                closed = true;
+                try { response.Close(); } catch { /* already gone */ }
+            }
+        }
+
+        // ---- JSON-RPC helpers ----
 
         static JsonObject ToolResult(string text, bool isError) => new JsonObject
         {

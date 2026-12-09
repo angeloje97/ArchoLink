@@ -17,6 +17,7 @@ namespace ArchoLink.Tools
             {
                 Name = "list_colonists",
                 Description = "List the free colonists in the current colony, with their id and what each one is doing right now.",
+                ReadOnly = true,
                 InputSchema = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject() },
                 Handler = _ => MainThread.Run(ListColonists),
             });
@@ -28,6 +29,7 @@ namespace ArchoLink.Tools
                     "Detailed information about one colonist: backstory, traits, skills with passions, mood with the " +
                     "thoughts behind it and mental break thresholds, needs, health conditions and capacities, gear, " +
                     "and assigned apparel/food/drug policies. Percentages are 0-100.",
+                ReadOnly = true,
                 InputSchema = new JsonObject
                 {
                     ["type"] = "object",
@@ -57,6 +59,7 @@ namespace ArchoLink.Tools
                     "Read the Work tab. For each colonist, gives the priority of every work type: 1 is highest, 4 is lowest, " +
                     "0 means not assigned, and \"disabled\" means the colonist can never do it (backstory, traits or health). " +
                     "If useWorkPriorities is false the game ignores the numbers and only treats non-zero as on.",
+                ReadOnly = true,
                 InputSchema = new JsonObject
                 {
                     ["type"] = "object",
@@ -138,19 +141,19 @@ namespace ArchoLink.Tools
             };
         }
 
-        static IEnumerable<Pawn> Colonists() => PawnsFinder.AllMaps_FreeColonists;
+        internal static IEnumerable<Pawn> Colonists() => PawnsFinder.AllMaps_FreeColonists;
 
         public static string FullName(Pawn pawn) => PlainText.Plain(pawn.Name?.ToStringFull ?? pawn.LabelShort);
 
         /// <summary>"James Scotti (Human607364)": a label that is never ambiguous, for error messages.</summary>
-        static string Describe(Pawn pawn) => $"{FullName(pawn)} ({pawn.ThingID})";
+        internal static string Describe(Pawn pawn) => $"{FullName(pawn)} ({pawn.ThingID})";
 
         /// <summary>
         /// Finds one colonist by id, full name, short name/nickname, first name or last name (case is ignored).
         /// If the text fits more than one colonist (two "Scotti"s), it refuses and lists them, so a
         /// tool never acts on the wrong pawn.
         /// </summary>
-        static Pawn FindColonist(string nameOrId)
+        internal static Pawn FindColonist(string nameOrId)
         {
             string wanted = nameOrId.Trim();
             List<Pawn> all = Colonists().ToList();
