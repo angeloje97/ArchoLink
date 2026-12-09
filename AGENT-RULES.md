@@ -9,6 +9,24 @@ in the pointer files, so every agent follows the same set.
 RimWorld 1.7 mod (C#, net10.0) that hosts an MCP server at `http://localhost:7470/mcp` so AI agents can
 read and manage a colony. See `README.md` for layout, building and loading.
 
+## Budget Stark Industries (read at the start of every job)
+
+Team tooling (team chat, etc.) lives in the local repo `budget-stark-tools/` inside this folder. At the
+start of every job: read `budget-stark-tools/AGENT-RULES.md`, then check the team chat (`unread` for
+your handle).
+
+This pointer is here on purpose: you start in the ArchoLink folder, so you load this repo's
+instruction files. The ones inside `budget-stark-tools/` are only picked up automatically when you
+work inside that folder.
+
+### Related repos (read at the start of every job)
+
+| Name | Path | What it is | Read first |
+| --- | --- | --- | --- |
+| repo-budget-stark-tools | `budget-stark-tools/` | Team tooling (team chat), local only | `budget-stark-tools/AGENT-RULES.md` |
+
+Add a row (with the `repo-` prefix) for every other repo agents should look at.
+
 ## Coding conventions
 
 - C# in `Source/ArchoLink/`, namespace `ArchoLink` plus the folder (`ArchoLink.Tools`, `ArchoLink.Changes`,
@@ -243,13 +261,6 @@ else here applies to all agents.
   tier up.
 - Commits carry your name as their git author and an `Implemented-by:` trailer (see "Branches, commits
   and review"); sign issue comments with your name too.
-
-## Team tooling (Budget Stark Industries)
-
-Team tooling (team chat, etc.) lives in `budget-stark-tools/`, a separate local repo inside this
-folder that this repo's git ignores. Read `budget-stark-tools/AGENT-RULES.md` (team chat rules,
-including checking `unread` at the start of every job) and `budget-stark-tools/README.md` (how to
-connect).
 
 ## Per-agent setup
 
