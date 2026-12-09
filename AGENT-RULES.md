@@ -48,7 +48,7 @@ read and manage a colony. See `README.md` for layout, building and loading.
 
 - Build with `dotnet build Source/ArchoLink.sln -c Release` (needs the .NET 10 SDK). The DLL goes
   straight into `1.7/Assemblies/`.
-- RimWorld must be restarted to load a new DLL. `scriptsestart-archolink.bat` restarts RimWorld and
+- RimWorld must be restarted to load a new DLL. `scripts\restart-archolink.bat` restarts RimWorld and
   the Claude app and waits for the MCP server (see "Restarting after a new build" in `README.md`).
 - New or renamed tools also need the AI app to reconnect (restart it) before they show up.
 
