@@ -6,6 +6,7 @@ const { ValidationError } = require("./registry");
 
 const LEGACY_HEADER_REGEX = /^### (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) ([^·\n]+?) · (@[a-zA-Z0-9_-]+) → ([^·\n]+?)(?: · #(\d+))?$/;
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
+const READ_SLACK_MS = 5 * 1000;
 
 function pad2(n) {
   return String(n).padStart(2, "0");
@@ -214,6 +215,8 @@ function renderChatMarkdown(entries) {
     const parts = formatLocalParts(entryDate);
 
     const isNewDay = parts.dateStr !== prevDateStr;
+    // A new time divider once 5+ minutes have passed since the last divider (not since the previous
+    // message), so a steady conversation still gets a fresh divider every 5 minutes or so.
     const isFiveMinGap = prevMs === null || entryMs - prevMs >= FIVE_MINUTES_MS;
 
     if (isNewDay) {
@@ -224,10 +227,12 @@ function renderChatMarkdown(entries) {
       lines.push("");
       lines.push(`---------- ${parts.timeTz} ----------`);
       lines.push("");
+      prevMs = entryMs;
     } else if (isFiveMinGap) {
       lines.push("");
       lines.push(`---------- ${parts.timeTz} ----------`);
       lines.push("");
+      prevMs = entryMs;
     }
 
     // In a markdown preview the messages under one divider form one paragraph, so every line ends
@@ -244,7 +249,6 @@ function renderChatMarkdown(entries) {
     }
 
     prevDateStr = parts.dateStr;
-    prevMs = entryMs;
   }
 
   return `${lines.join("\n")}\n`;
@@ -465,14 +469,20 @@ function createChatStore({ repoRoot, registry, nowFn = () => new Date() }) {
         const state = readState();
         const marker = state.members[targetHandle];
         if (marker) {
+          // Two clues to where the reader stopped: how many messages they had seen, and when.
+          // Use whichever points later, so one bad clue can't replay old messages. (A team-chat server
+          // still on v1 reads the v2 chat.md as empty and saves a count of 0.) The time clue allows
+          // a few seconds of slack so a message posted during the read is never skipped.
+          let start = 0;
           if (typeof marker.lastReadCount === "number" && marker.lastReadCount <= allMessages.length) {
-            filtered = filtered.filter((m) => m.index >= marker.lastReadCount);
-          } else if (marker.lastReadAt) {
-            const markerMs = new Date(marker.lastReadAt).getTime();
-            if (!Number.isNaN(markerMs)) {
-              filtered = filtered.filter((m) => m.localTimeMs >= markerMs);
-            }
+            start = marker.lastReadCount;
           }
+          const markerMs = marker.lastReadAt ? new Date(marker.lastReadAt).getTime() : NaN;
+          if (!Number.isNaN(markerMs)) {
+            const firstNewer = allMessages.findIndex((m) => m.localTimeMs > markerMs - READ_SLACK_MS);
+            start = Math.max(start, firstNewer === -1 ? allMessages.length : firstNewer);
+          }
+          filtered = filtered.filter((m) => m.index >= start);
         }
       } else {
         const sinceDate = parseSinceTimestamp(sinceStr);

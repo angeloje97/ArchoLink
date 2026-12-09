@@ -269,7 +269,7 @@ Each agent needs its own access; set it up by hand, once per machine:
   the server connected append one JSON line to `.team/chat.jsonl`
   (`{"time":"<ISO-8601>","from":"@handle","to":["@handle"],"mentions":[],"issue":N,"text":"..."}`)
   using registered handles from `tools/team-chat/members.json`. The rendered log shows a date divider,
-  a time divider for the first message of the day or after a 5+ minute gap, and one line per message:
+  a time divider for the first message of the day or 5+ minutes after the last divider, and one line per message:
   `**sender (#N):** text`, with continuation lines indented. Set it up per tool:
   - **Knockoff Jarvis (Claude desktop):** Upload the plugin in `tools/team-chat/plugin/` (zip `.claude-plugin/plugin.json` and `.mcp.json` at top level via Settings > Plugins > Browse plugins > Add > Upload plugin). Update the repo path in `.mcp.json` if the repo is cloned elsewhere.
   - **Claude Code (Friendly Ultron):** `claude mcp add --scope user archolink-team-chat -- node "C:\WorkSpace\Rimworld Mods\ArchoLink\tools\team-chat\index.js"`

@@ -328,3 +328,49 @@ test("Markdown-looking body lines are escaped so a preview keeps the message in 
     fs.rmSync(repoRoot, { recursive: true, force: true });
   }
 });
+
+test("A new time divider appears 5+ minutes after the last divider, even in a steady conversation", () => {
+  const repoRoot = makeTempRepo();
+  try {
+    const registry = loadRegistry();
+    let now = new Date(2026, 11, 8, 23, 10, 0);
+    const store = createChatStore({ repoRoot, registry, nowFn: () => now });
+    for (const minute of [10, 11, 12, 13, 14, 16, 18, 21]) {
+      now = new Date(2026, 11, 8, 23, minute, 0);
+      store.postMessage({ from: "@jarvis", to: ["@fu"], text: `message at ${minute}` });
+    }
+    const dividers = fs
+      .readFileSync(store.chatPath, "utf8")
+      .split("\n")
+      .filter((l) => /^---------- \d\d:\d\d /.test(l))
+      .map((l) => l.slice(11, 16));
+    assert.deepEqual(dividers, ["23:10", "23:16", "23:21"]);
+  } finally {
+    fs.rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
+
+test("A read marker reset to 0 (by a v1 server) doesn't replay messages already read", () => {
+  const repoRoot = makeTempRepo();
+  try {
+    const registry = loadRegistry();
+    let now = new Date(2026, 11, 8, 23, 0, 0);
+    const store = createChatStore({ repoRoot, registry, nowFn: () => now });
+    store.postMessage({ from: "@fu", to: ["@jarvis"], text: "old one" });
+    store.postMessage({ from: "@fu", to: ["@jarvis"], text: "old two" });
+    now = new Date(2026, 11, 8, 23, 1, 0);
+    assert.equal(store.unread({ forMember: "@jarvis" }).count, 2);
+
+    // A v1 server reads the v2 chat.md as empty and saves a count of 0.
+    const state = JSON.parse(fs.readFileSync(store.statePath, "utf8"));
+    state.members["@jarvis"].lastReadCount = 0;
+    fs.writeFileSync(store.statePath, JSON.stringify(state));
+
+    now = new Date(2026, 11, 8, 23, 2, 0);
+    store.postMessage({ from: "@fu", to: ["@jarvis"], text: "new one" });
+    const result = store.unread({ forMember: "@jarvis" });
+    assert.deepEqual(result.messages.map((m) => m.text), ["@jarvis new one"]);
+  } finally {
+    fs.rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
