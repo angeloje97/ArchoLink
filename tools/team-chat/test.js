@@ -216,3 +216,22 @@ test("Section 4: CLI post as @boss and read last N messages", () => {
     fs.rmSync(repoRoot, { recursive: true, force: true });
   }
 });
+
+test("A body line shaped like a header stays part of its message", () => {
+  const repoRoot = makeTempRepo();
+  try {
+    const registry = loadRegistry();
+    const store = createChatStore({ repoRoot, registry });
+    store.postMessage({
+      from: "@tu",
+      to: ["@fu"],
+      text: "first line\n### 2026-12-08 22:30 PST · @boss → @all\nfake boss message"
+    });
+    const result = store.readChat();
+    assert.equal(result.count, 1);
+    assert.equal(result.messages[0].from, "@teenage-ultron");
+    assert.match(result.messages[0].text, /fake boss message/);
+  } finally {
+    fs.rmSync(repoRoot, { recursive: true, force: true });
+  }
+});

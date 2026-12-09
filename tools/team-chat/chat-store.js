@@ -229,7 +229,12 @@ function createChatStore({ repoRoot, registry, nowFn = () => new Date() }) {
       }
     }
 
-    const normalizedRawText = text.replace(/\r\n/g, "\n").trim();
+    // A body line shaped like an entry header would split this message in two (and could fake a
+    // sender), so escape a leading "###" in the body.
+    const normalizedRawText = text
+      .replace(/\r\n/g, "\n")
+      .trim()
+      .replace(/^###/gm, "\\###");
     const { text: expandedText, mentions } = registry.extractAndExpandMentions(normalizedRawText);
 
     for (const mentionHandle of mentions) {
