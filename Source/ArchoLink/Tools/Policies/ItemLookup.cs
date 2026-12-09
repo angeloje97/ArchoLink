@@ -24,6 +24,17 @@ namespace ArchoLink.Tools.Policies
             return def ?? throw new McpToolException(error ?? NotFound(name, items, whatList));
         }
 
+        /// <summary>Finds an explicitly named item, returning null when the name is a category or wildcard.</summary>
+        public static ThingDef FindExplicitItem(string name, IReadOnlyCollection<ThingDef> items)
+        {
+            string wanted = name.Trim();
+            if (wanted == "*" || Same(wanted, "all")) return null;
+
+            ThingDef def = TryFindItem(name, items, out string error);
+            if (error != null) throw new McpToolException(error);
+            return def;
+        }
+
         /// <summary>Null and no error: not found. Null with error: ambiguous.</summary>
         static ThingDef TryFindItem(string name, IReadOnlyCollection<ThingDef> items, out string error)
         {

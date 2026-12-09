@@ -142,7 +142,8 @@ namespace ArchoLink.Tools.Policies
                     "Edit one policy. allow/disallow take item names, category names (e.g. \"Headgear\", \"Meals\") " +
                     "or \"all\". hitPoints and quality exist only on apparel policies. For drug policies, allow turns on " +
                     "\"for joy\" and disallow turns off \"for joy\" and \"scheduled\" (use for addiction is left alone); " +
-                    "use drugs for full control. All edits in one call are one action in the change log and can be " +
+                    "disallow is applied first, then allow, so allow wins for overlapping items. " +
+                    "Use drugs for full control. All edits in one call are one action in the change log and can be " +
                     "undone together with undo.",
                 ReadOnly = false,
                 InputSchema = Schema(new[] { "kind", "policy" },
@@ -454,7 +455,11 @@ namespace ArchoLink.Tools.Policies
 
             List<ThingDef> allow = edit.Allow.SelectMany(n => Expand(n, kind)).Distinct().ToList();
             List<ThingDef> disallow = edit.Disallow.SelectMany(n => Expand(n, kind)).Distinct().ToList();
-            List<ThingDef> both = allow.Intersect(disallow).ToList();
+            List<ThingDef> explicitAllow = edit.Allow
+                .Select(n => ItemLookup.FindExplicitItem(n, kind.Items)).Where(d => d != null).Distinct().ToList();
+            List<ThingDef> explicitDisallow = edit.Disallow
+                .Select(n => ItemLookup.FindExplicitItem(n, kind.Items)).Where(d => d != null).Distinct().ToList();
+            List<ThingDef> both = explicitAllow.Intersect(explicitDisallow).ToList();
             if (both.Count > 0)
                 throw new McpToolException(
                     $"These are in both allow and disallow: {string.Join(", ", both.Take(10).Select(PolicyKind.ItemLabel))}. Nothing was changed.");
@@ -463,12 +468,12 @@ namespace ArchoLink.Tools.Policies
             {
                 // allow/disallow are shorthands for drug settings; "drugs" can override them per drug.
                 var settings = new Dictionary<(ThingDef, string), float>();
-                foreach (ThingDef d in allow) settings[(d, "forJoy")] = 1;
                 foreach (ThingDef d in disallow)
                 {
                     settings[(d, "forJoy")] = 0;
                     settings[(d, "scheduled")] = 0;
                 }
+                foreach (ThingDef d in allow) settings[(d, "forJoy")] = 1;
                 if (edit.Drugs != null)
                     foreach (var pair in edit.Drugs)
                     {
@@ -490,8 +495,11 @@ namespace ArchoLink.Tools.Policies
                 if (edit.Drugs != null)
                     throw new McpToolException("drugs only applies to drug policies. Use allow/disallow. Nothing was changed.");
                 ThingFilter filter = kind.ItemFilter(policy);
-                foreach (ThingDef d in allow) changes.Add(new PolicyItemChange(kind, policy, d, filter.Allows(d), true));
-                foreach (ThingDef d in disallow) changes.Add(new PolicyItemChange(kind, policy, d, filter.Allows(d), false));
+                var desired = new Dictionary<ThingDef, bool>();
+                foreach (ThingDef d in disallow) desired[d] = false;
+                foreach (ThingDef d in allow) desired[d] = true;
+                foreach (var item in desired)
+                    changes.Add(new PolicyItemChange(kind, policy, item.Key, filter.Allows(item.Key), item.Value));
             }
 
             if (edit.SpecialFilters != null)
