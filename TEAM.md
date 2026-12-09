@@ -66,6 +66,11 @@ thing!", and asks for help without embarrassment when stuck. Looks up to both ol
 ## Working rules
 
 - Engineers never close issues. Knockoff Jarvis or the boss closes an issue after testing.
+- Each issue has at most one status label: `in progress` → `ready for review` → `ready for testing`.
+  A failed review or test gets `needs work`; waiting issues get `blocked` plus a note explaining why.
+- Add `in progress` when picking up an issue (remove `needs work` if present). Skip issues labeled
+  `in progress`, `ready for review`, `ready for testing`, or `blocked`. A `needs work` issue returns
+  to its original implementer first.
 - One branch, `main`. Baby and Teenage Ultron commit locally under their own git author and never push
   `main`; they comment with the commit hash and "Awaiting review by Friendly Ultron". Friendly Ultron
   reviews, pushes, comments "Reviewed and pushed by Friendly Ultron" and adds `ready for testing`.

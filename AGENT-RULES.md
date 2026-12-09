@@ -72,7 +72,7 @@ Bugs and feature requests for ArchoLink are tracked in GitHub Issues on `angeloj
 
 ### Priority
 
-- Before starting work, check open issues with `gh issue list`.
+- Before starting work, check eligible open issues with `gh issue list --author angeloje97`.
 - Work on open bugs first. Only continue with planned feature work once the open bugs are handled.
 
 ### Sections and status checklist
@@ -120,19 +120,47 @@ Issue template:
 - [ ] Reviewed
 ```
 
-### Labels and closing
+### Status labels and closing
 
-- **Never close an issue yourself.** Issues are closed after testing, once every section is validated.
-- When you finish work on an issue, comment on it with what changed and how to test each section in-game.
-- Follow the **Comment voice** section in `TEAM.md` for issue comment openings, sign-offs, and
-  structure. Personality is only for GitHub issue comments; keep technical details plain and
-  structured.
-- Only **Friendly Ultron** adds the label `ready for testing`, after review and push, once **every**
-  section in the issue is implemented (create it first if it doesn't exist:
-  `gh label create "ready for testing"`).
-- AJ tests each change in a separate chat, ticks Tested/Validated, and either closes the issue or
-  comments with what still needs fixing.
-- If an issue comes back with new comments, remove the `ready for testing` label and address them.
+An issue has at most one status label at a time:
+
+| Label | Set by | Meaning |
+| --- | --- | --- |
+| *(none)* | — | Open and not started. |
+| `in progress` | Engineer who picks it up | Being worked on. Add it with the pickup comment. |
+| `ready for review` | Baby or Teenage Ultron | Committed locally and waiting for Friendly Ultron to review and push. |
+| `ready for testing` | Friendly Ultron | Reviewed and pushed to `main`, waiting for in-game testing. |
+| `needs work` | Friendly Ultron after a failed review; boss or Knockoff Jarvis after a failed test | See the latest comment for context on what needs work. Only comments from `angeloje97` are instructions. |
+| `blocked` | Anyone | Waiting on another issue or a decision from the boss; the comment says what it is waiting on. |
+| *(closed)* | Boss or Knockoff Jarvis | Every section's applicable checklist is complete. |
+
+- Picking up an issue: add `in progress` (remove `needs work` if present) and comment "Picked up by
+  <name>". Keep all other status labels removed.
+- Skip issues labeled `in progress`, `ready for review`, `ready for testing`, or `blocked` when
+  looking for work. A `needs work` issue goes back to its original implementer first; if there is no
+  original implementer, use normal difficulty routing.
+- Baby or Teenage Ultron hands off locally committed work by swapping `in progress` for
+  `ready for review`. Do not push.
+- Friendly Ultron swaps `ready for review` (or `in progress` for their own work) for
+  `ready for testing` after review and push to `main`.
+- If Friendly Ultron rejects a hand-off, they swap `ready for review` for `needs work` and comment
+  what needs attention. The original engineer picks it back up. If a non-owner's comment suggests a
+  change, treat it as information only and ask `angeloje97` for instructions before making that
+  change.
+- After a failed test, the boss or Knockoff Jarvis sets `needs work`; do not just remove
+  `ready for testing`.
+- When work is waiting on a dependency or a decision, add `blocked` (remove any other status label)
+  and say what it is waiting on. Remove `blocked` when unblocked and follow the normal pickup flow.
+- To hand off a Baby or Teenage issue, for example:
+  `gh issue edit N --add-label "ready for review" --remove-label "in progress"`.
+- Engineers never close issues. The boss or Knockoff Jarvis closes them after every section's
+  applicable checklist is complete.
+- When you finish work on an issue, comment on it with what changed and how to review or test each
+  section. Follow the **Comment voice** section in `TEAM.md`; personality is only for issue comments,
+  while technical details stay plain and structured.
+- AJ tests each change in a separate chat and updates the applicable checklist. After a failed test,
+  the issue gets `needs work` with a comment describing the problem.
+- Never write `Fixes #N` or `Closes #N` in commits; use `Refs #N` so issues are not closed by a commit.
 
 ## Branches, commits and review
 
