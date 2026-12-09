@@ -229,12 +229,12 @@ allows it). Only Friendly Ultron merges into `main`.
 Three AI agents work on ArchoLink. Your identity is set in your own instructions file; everything
 else here applies to all agents.
 
-- **Baby Ultron** (Codex, lighter model) picks up `difficulty: easy` issues.
+- **Baby Ultron** (Codex, lighter model) picks up `difficulty: easy` issues, bugs before features.
 - **Teenage Ultron** (Google Antigravity, Gemini Hydrogen 4) picks up `difficulty: medium` issues and
-  may take `easy` issues if no medium issue is open.
-- **Friendly Ultron** (Claude Code, stronger model) prioritises `difficulty: hard` issues and can take
-  anything.
-- Bugs come before features for all agents.
+  may take `easy` issues if no medium issue is open, bugs before features within the eligible level.
+- **Friendly Ultron** (Claude Code, stronger model) can pick up any eligible issue at any difficulty
+  without waiting for Baby or Teenage Ultron. Pick `difficulty: hard` first, then `medium`, then
+  `easy`; within each level, bugs come before features.
 - Issues with no `difficulty:` label are triaged by the boss (Angelo) first; don't pick them up.
 - Only one engineer works on the repo at a time. When you start an issue, comment "Picked up by
   [your name]" on it, e.g. "Picked up by Baby Ultron". Skip any issue another agent has picked up.
