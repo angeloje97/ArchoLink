@@ -74,6 +74,7 @@ namespace ArchoLink.Changes
             record.Changes = real;
             record.ParentId = FindParent(real)?.Id ?? 0;
             Add(record);
+            Announce(record);
             return record;
         }
 
@@ -145,6 +146,7 @@ namespace ArchoLink.Changes
             record.RefId = target.Id;
             record.GroupIds = steps.Select(r => r.Id).ToList();
             Add(record);
+            Announce(record);
             return record;
         }
 
@@ -183,6 +185,7 @@ namespace ArchoLink.Changes
             record.RefId = target.Id;
             record.GroupIds = steps.Select(r => r.Id).ToList();
             Add(record);
+            Announce(record);
             return record;
         }
 
@@ -231,6 +234,35 @@ namespace ArchoLink.Changes
                     return new[] { root }.Concat(Descendants(root)).Where(r => r.Undone).OrderBy(r => r.Id).ToList();
                 default:
                     throw new ArgumentOutOfRangeException(nameof(mode));
+            }
+        }
+
+        /// <summary>Changes at or above this count also leave a letter listing them, not just a message.</summary>
+        const int LetterThreshold = 10;
+
+        /// <summary>
+        /// Tells the player what an AI tool just did (issue #10): a top-left message, plus a letter for big
+        /// actions. Only for changes made by the AI; the player's own clicks in the log window need no notice.
+        /// </summary>
+        static void Announce(ChangeRecord r)
+        {
+            if (r.Source != "AI" || !Notifications.Notify.AutomaticEnabled) return;
+            try
+            {
+                string text = $"{r.Summary} (#{r.Id}, undo from the change log in the mod settings)";
+                Notifications.Notify.Message(text);
+                if (r.Kind == ChangeKind.Action && r.Changes.Count >= LetterThreshold)
+                {
+                    var lines = r.Changes.Take(40).Select(c => $"- {c}").ToList();
+                    if (r.Changes.Count > 40) lines.Add($"...and {r.Changes.Count - 40} more (see the change log).");
+                    Notifications.Notify.Letter(r.Summary,
+                        $"Your AI assistant made {r.Changes.Count} changes (#{r.Id}):\n\n{string.Join("\n", lines)}\n\n" +
+                        "You can undo them from Options > Mod settings > ArchoLink > Open change log.");
+                }
+            }
+            catch (Exception e)
+            {
+                Log.Warning($"[ArchoLink] Couldn't show a notification: {e.Message}");
             }
         }
 

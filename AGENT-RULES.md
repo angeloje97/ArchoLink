@@ -30,6 +30,8 @@ read and manage a colony. See `README.md` for layout, building and loading.
   tool. Read-only tools set `ReadOnly = true`. Follow the `add-mcp-tool` skill
   (`.claude/skills/add-mcp-tool/SKILL.md`; read the file if your tool has no skills) whenever you add or
   change a tool.
+- In-game notifications (messages and letters, via `Notifications/Notify`) are not colony state: they
+  don't go through the change log. Changes made through `ChangeLog.Apply` are announced automatically.
 - A tool that a setting can switch off stays registered and returns a clear message when off (the
   Archotech Vision pattern in `take_screenshot`), because clients don't re-fetch the tool list.
 - A tool's `Description` must match what it actually does: defaults, limits, units and side effects.

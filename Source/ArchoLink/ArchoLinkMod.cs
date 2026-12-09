@@ -64,6 +64,12 @@ namespace ArchoLink
             list.Gap();
             list.CheckboxLabeled("Archotech Vision", ref Settings.archotechVision,
                 "Lets connected AI assistants capture the game window to see what's happening in your colony.");
+            list.CheckboxLabeled("Notify me about AI changes", ref Settings.notifyFromTools,
+                "When an AI assistant changes something through ArchoLink (or undoes/redoes it), a short message appears " +
+                "in the top-left corner. Big changes also leave a letter (envelope icon) listing everything that changed.");
+            list.CheckboxLabeled("Let the AI send me messages", ref Settings.notifyFromAI,
+                "Lets AI assistants send you in-game messages and letters on purpose, for example a reminder or a warning " +
+                "about a colonist.");
 
             // Change log
             list.GapLine();
@@ -145,10 +151,18 @@ namespace ArchoLink
         /// <summary>When on, the take_screenshot tool is offered to connected AI assistants. Off by default.</summary>
         public bool archotechVision = false;
 
+        /// <summary>Show a top-left message (or a letter for big changes) when an AI tool changes something. On by default.</summary>
+        public bool notifyFromTools = true;
+
+        /// <summary>Let the AI send messages and letters on purpose with notify_player. On by default.</summary>
+        public bool notifyFromAI = true;
+
         public override void ExposeData()
         {
             Scribe_Values.Look(ref port, "port", DefaultPort);
             Scribe_Values.Look(ref archotechVision, "archotechVision", false);
+            Scribe_Values.Look(ref notifyFromTools, "notifyFromTools", true);
+            Scribe_Values.Look(ref notifyFromAI, "notifyFromAI", true);
         }
     }
 
@@ -187,6 +201,7 @@ namespace ArchoLink
                 WorkTools.Register(server);
                 ChangeTools.Register(server);
                 ColonistSearch.Register(server);
+                NotifyTool.Register(server);
                 Tools.Policies.PolicyTools.Register(server);
             }
             catch (Exception e)
