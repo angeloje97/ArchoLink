@@ -199,7 +199,8 @@ Don't change the repo's `user.name` / `user.email`: the boss's own commits keep 
 1. Commit on `main` locally with your own `--author` and the trailers above. **Do not push `main`.**
 2. Comment on the issue: what changed, the local commit hash(es), how to test, and
    "Awaiting review by Friendly Ultron".
-3. Don't add `ready for testing`; Friendly Ultron does that after review.
+3. Swap `in progress` for `awaiting code review`. Don't add `ready for testing` or `ready for review`;
+   Friendly Ultron does that after review.
 
 ### Friendly Ultron: review and push
 
@@ -207,8 +208,9 @@ Don't change the repo's `user.name` / `user.email`: the boss's own commits keep 
 2. Review each commit. You may amend a commit **only** to add the trailer `Reviewed-by: Friendly Ultron`
    (amending keeps the original author). Put any fixes in **separate commits under your own author**.
 3. Push to `main`, then comment on the issue "Reviewed and pushed by Friendly Ultron: <commit links>"
-   and add `ready for testing`.
-4. Your own work: authored by you, with the same trailers, pushed directly, same comment and label.
+   and swap the status label to `ready for testing` (behavior changes) or `ready for review`
+   (docs/content only). A rejected hand-off gets `needs work` instead, with a comment on what to fix.
+4. Your own work: authored by you, with the same trailers, pushed directly, same comment and status label.
 
 ### Proof-of-concept branches
 
