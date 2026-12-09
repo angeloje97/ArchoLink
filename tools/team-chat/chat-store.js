@@ -4,7 +4,8 @@ const fs = require("fs");
 const path = require("path");
 const { ValidationError } = require("./registry");
 
-const HEADER_REGEX = /^### (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) ([^·\n]+?) · (@[a-zA-Z0-9_-]+) → ([^·\n]+?)(?: · #(\d+))?$/;
+const LEGACY_HEADER_REGEX = /^### (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) ([^·\n]+?) · (@[a-zA-Z0-9_-]+) → ([^·\n]+?)(?: · #(\d+))?$/;
+const FIVE_MINUTES_MS = 5 * 60 * 1000;
 
 function pad2(n) {
   return String(n).padStart(2, "0");
@@ -26,7 +27,7 @@ function getLocalTimeZoneAbbr(date) {
   return `UTC${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`;
 }
 
-function formatLocalTimestamp(date = new Date()) {
+function formatLocalParts(date = new Date()) {
   const yyyy = date.getFullYear();
   const mm = pad2(date.getMonth() + 1);
   const dd = pad2(date.getDate());
@@ -34,8 +35,10 @@ function formatLocalTimestamp(date = new Date()) {
   const min = pad2(date.getMinutes());
   const tz = getLocalTimeZoneAbbr(date);
   return {
-    dateTime: `${yyyy}-${mm}-${dd} ${hh}:${min}`,
+    dateStr: `${yyyy}-${mm}-${dd}`,
+    timeStr: `${hh}:${min}`,
     timezone: tz,
+    timeTz: `${hh}:${min} ${tz}`,
     formatted: `${yyyy}-${mm}-${dd} ${hh}:${min} ${tz}`
   };
 }
@@ -96,7 +99,14 @@ function parseIssueNumber(issue) {
   return Number(normalized);
 }
 
-function parseChatLog(content, registry) {
+function prefixExtraRecipients(text, extraRecipients) {
+  if (!extraRecipients || extraRecipients.length === 0) {
+    return text;
+  }
+  return `${extraRecipients.join(" ")} ${text}`;
+}
+
+function parseLegacyChatLog(content, registry) {
   if (!content || !content.trim()) {
     return [];
   }
@@ -107,39 +117,51 @@ function parseChatLog(content, registry) {
 
   function flush() {
     if (!current) return;
-    const body = current.bodyLines.join("\n").trim();
-    const mentions = [];
+    const rawBody = current.bodyLines.join("\n").trim().replace(/^\\###/gm, "###");
+    const { text: expandedBody, mentions } = registry.extractAndExpandMentions(rawBody, {
+      excludeHandle: current.from,
+      ignoreUnknown: true
+    });
+
+    const resolvedTargets = [];
     const seen = new Set();
-    const mentionMatches = body.matchAll(/(^|[^a-zA-Z0-9_])@([a-zA-Z0-9_-]+)/g);
-    for (const m of mentionMatches) {
+    for (const rawTarget of current.to) {
+      let handle = rawTarget;
       try {
-        const resolved = registry.resolveMember(`@${m[2]}`);
-        if (!seen.has(resolved.handle)) {
-          seen.add(resolved.handle);
-          mentions.push(resolved.handle);
-        }
+        handle = registry.resolveMember(rawTarget).handle;
       } catch {
-        // Ignore unknown tokens in pre-existing manual log entries when reading.
+        // Keep historical token if registry no longer contains it.
+      }
+      if (handle !== current.from && !seen.has(handle)) {
+        seen.add(handle);
+        resolvedTargets.push(handle);
       }
     }
 
+    const extraRecipients = resolvedTargets.filter((h) => !mentions.includes(h));
+    const finalText = prefixExtraRecipients(expandedBody, extraRecipients);
+    for (const m of mentions) {
+      if (!seen.has(m)) {
+        seen.add(m);
+        resolvedTargets.push(m);
+      }
+    }
+
+    const localDate = current.localDate || new Date();
     entries.push({
-      index: entries.length,
+      time: localDate.toISOString(),
       timestamp: `${current.dateTime} ${current.timezone}`,
-      dateTime: current.dateTime,
-      timezone: current.timezone,
-      localTimeMs: current.localDate ? current.localDate.getTime() : 0,
       from: current.from,
-      to: current.to,
+      to: resolvedTargets,
       mentions,
       issue: current.issue,
-      text: body
+      text: finalText
     });
     current = null;
   }
 
   for (const line of lines) {
-    const match = HEADER_REGEX.exec(line);
+    const match = LEGACY_HEADER_REGEX.exec(line);
     if (match) {
       flush();
       const recipients = match[4]
@@ -164,9 +186,55 @@ function parseChatLog(content, registry) {
   return entries;
 }
 
+function renderChatMarkdown(entries) {
+  if (!entries || entries.length === 0) {
+    return "";
+  }
+
+  const lines = [];
+  let prevDateStr = null;
+  let prevMs = null;
+
+  for (const entry of entries) {
+    const entryDate = new Date(entry.time);
+    const entryMs = entryDate.getTime();
+    const parts = formatLocalParts(entryDate);
+
+    const isNewDay = parts.dateStr !== prevDateStr;
+    const isFiveMinGap = prevMs === null || entryMs - prevMs >= FIVE_MINUTES_MS;
+
+    if (isNewDay) {
+      if (lines.length > 0) {
+        lines.push("");
+      }
+      lines.push(`---------- ${parts.dateStr} ----------`);
+      lines.push("");
+      lines.push(`---------- ${parts.timeTz} ----------`);
+    } else if (isFiveMinGap) {
+      lines.push("");
+      lines.push(`---------- ${parts.timeTz} ----------`);
+    }
+
+    const senderName = entry.from.replace(/^@/, "");
+    const issueSuffix = entry.issue ? ` (#${entry.issue})` : "";
+    const textLines = String(entry.text || "").replace(/\r\n/g, "\n").split("\n");
+    lines.push(`${senderName}${issueSuffix}: ${textLines[0]}`);
+    for (let i = 1; i < textLines.length; i += 1) {
+      lines.push(`  ${textLines[i]}`);
+    }
+
+    prevDateStr = parts.dateStr;
+    prevMs = entryMs;
+  }
+
+  return `${lines.join("\n")}\n`;
+}
+
 function createChatStore({ repoRoot, registry, nowFn = () => new Date() }) {
   const teamDir = path.join(repoRoot, ".team");
   const chatPath = path.join(teamDir, "chat.md");
+  const jsonlPath = path.join(teamDir, "chat.jsonl");
+  const legacyBackupPath = path.join(teamDir, "chat.legacy.md");
   const statePath = path.join(teamDir, "state.json");
 
   function readState() {
@@ -188,12 +256,49 @@ function createChatStore({ repoRoot, registry, nowFn = () => new Date() }) {
     fs.writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`, "utf8");
   }
 
+  function ensureMigrated() {
+    if (fs.existsSync(jsonlPath) || !fs.existsSync(chatPath)) {
+      return;
+    }
+    const existingMd = fs.readFileSync(chatPath, "utf8");
+    const legacyEntries = parseLegacyChatLog(existingMd, registry);
+    if (legacyEntries.length === 0) {
+      return;
+    }
+
+    fs.mkdirSync(teamDir, { recursive: true });
+    if (!fs.existsSync(legacyBackupPath)) {
+      fs.writeFileSync(legacyBackupPath, existingMd, "utf8");
+    }
+    const jsonlContent = legacyEntries.map((e) => JSON.stringify(e)).join("\n") + "\n";
+    fs.writeFileSync(jsonlPath, jsonlContent, "utf8");
+    fs.writeFileSync(chatPath, renderChatMarkdown(legacyEntries), "utf8");
+  }
+
   function loadMessages() {
-    if (!fs.existsSync(chatPath)) {
+    ensureMigrated();
+    if (!fs.existsSync(jsonlPath)) {
       return [];
     }
-    const content = fs.readFileSync(chatPath, "utf8");
-    return parseChatLog(content, registry);
+    const content = fs.readFileSync(jsonlPath, "utf8");
+    const entries = [];
+    for (const line of content.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      const parsed = JSON.parse(line);
+      const timeMs = new Date(parsed.time).getTime();
+      entries.push({
+        index: entries.length,
+        time: parsed.time,
+        timestamp: parsed.timestamp || formatLocalParts(new Date(parsed.time)).formatted,
+        localTimeMs: Number.isNaN(timeMs) ? 0 : timeMs,
+        from: parsed.from,
+        to: Array.isArray(parsed.to) ? parsed.to : [],
+        mentions: Array.isArray(parsed.mentions) ? parsed.mentions : [],
+        issue: parsed.issue ?? null,
+        text: parsed.text || ""
+      });
+    }
+    return entries;
   }
 
   function messageMatchesMember(entry, handle) {
@@ -219,24 +324,25 @@ function createChatStore({ repoRoot, registry, nowFn = () => new Date() }) {
         ? [to]
         : [];
 
-    const resolvedTargets = [];
+    const explicitTargets = [];
     const seenTargets = new Set();
     for (const rawTarget of toList) {
       const target = registry.resolveMember(rawTarget, { requirePoster: false, fieldName: "to" });
-      if (!seenTargets.has(target.handle)) {
+      if (target.handle !== sender.handle && !seenTargets.has(target.handle)) {
         seenTargets.add(target.handle);
-        resolvedTargets.push(target.handle);
+        explicitTargets.push(target.handle);
       }
     }
 
-    // A body line shaped like an entry header would split this message in two (and could fake a
-    // sender), so escape a leading "###" in the body.
-    const normalizedRawText = text
-      .replace(/\r\n/g, "\n")
-      .trim()
-      .replace(/^###/gm, "\\###");
-    const { text: expandedText, mentions } = registry.extractAndExpandMentions(normalizedRawText);
+    const normalizedRawText = text.replace(/\r\n/g, "\n").trim();
+    const { text: expandedText, mentions } = registry.extractAndExpandMentions(normalizedRawText, {
+      excludeHandle: sender.handle
+    });
 
+    const missingFromText = explicitTargets.filter((handle) => !mentions.includes(handle));
+    const finalText = prefixExtraRecipients(expandedText, missingFromText);
+
+    const resolvedTargets = [...explicitTargets];
     for (const mentionHandle of mentions) {
       if (!seenTargets.has(mentionHandle)) {
         seenTargets.add(mentionHandle);
@@ -244,34 +350,39 @@ function createChatStore({ repoRoot, registry, nowFn = () => new Date() }) {
       }
     }
 
-    if (resolvedTargets.length === 0) {
-      resolvedTargets.push("@all");
-    }
+    ensureMigrated();
 
     const issueNumber = parseIssueNumber(issue);
-    const ts = formatLocalTimestamp(nowFn());
-    const issueSuffix = issueNumber ? ` · #${issueNumber}` : "";
-    const header = `### ${ts.formatted} · ${sender.handle} → ${resolvedTargets.join(", ")}${issueSuffix}`;
-    const entryBlock = `${header}\n${expandedText}\n`;
+    const now = nowFn();
+    const ts = formatLocalParts(now);
 
-    fs.mkdirSync(teamDir, { recursive: true });
-    let prefix = "";
-    if (fs.existsSync(chatPath)) {
-      const existing = fs.readFileSync(chatPath, "utf8");
-      if (existing.length > 0) {
-        prefix = existing.endsWith("\n\n") ? "" : existing.endsWith("\n") ? "\n" : "\n\n";
-      }
-    }
-    fs.appendFileSync(chatPath, `${prefix}${entryBlock}`, "utf8");
-
-    return {
+    const record = {
+      time: now.toISOString(),
       timestamp: ts.formatted,
       from: sender.handle,
       to: resolvedTargets,
       mentions,
       issue: issueNumber,
-      text: expandedText,
-      chatPath
+      text: finalText
+    };
+
+    const existing = loadMessages();
+    const updated = [...existing, record];
+
+    fs.mkdirSync(teamDir, { recursive: true });
+    fs.appendFileSync(jsonlPath, `${JSON.stringify(record)}\n`, "utf8");
+    fs.writeFileSync(chatPath, renderChatMarkdown(updated), "utf8");
+
+    return {
+      time: record.time,
+      timestamp: record.timestamp,
+      from: record.from,
+      to: record.to,
+      mentions: record.mentions,
+      issue: record.issue,
+      text: record.text,
+      chatPath,
+      jsonlPath
     };
   }
 
@@ -300,7 +411,7 @@ function createChatStore({ repoRoot, registry, nowFn = () => new Date() }) {
     let filtered = allMessages;
 
     if (targetHandle) {
-      filtered = filtered.filter((m) => messageMatchesMember(m, targetHandle));
+      filtered = filtered.filter((m) => m.from !== targetHandle && messageMatchesMember(m, targetHandle));
     }
 
     if (since !== undefined && since !== null && String(since).trim() !== "") {
@@ -323,9 +434,8 @@ function createChatStore({ repoRoot, registry, nowFn = () => new Date() }) {
         }
       } else {
         const sinceDate = parseSinceTimestamp(sinceStr);
-        // Stored timestamps are minute-precision; floor the query to the minute for inclusive comparison.
-        const sinceMinuteMs = Math.floor(sinceDate.getTime() / 60000) * 60000;
-        filtered = filtered.filter((m) => m.localTimeMs >= sinceMinuteMs);
+        const sinceMs = sinceDate.getTime();
+        filtered = filtered.filter((m) => m.localTimeMs >= sinceMs);
       }
     }
 
@@ -341,6 +451,7 @@ function createChatStore({ repoRoot, registry, nowFn = () => new Date() }) {
       totalInLog: allMessages.length,
       count: filtered.length,
       messages: filtered.map((m) => ({
+        time: m.time,
         timestamp: m.timestamp,
         from: m.from,
         to: m.to,
@@ -360,6 +471,8 @@ function createChatStore({ repoRoot, registry, nowFn = () => new Date() }) {
 
   return {
     chatPath,
+    jsonlPath,
+    legacyBackupPath,
     statePath,
     postMessage,
     readChat,
@@ -370,6 +483,7 @@ function createChatStore({ repoRoot, registry, nowFn = () => new Date() }) {
 
 module.exports = {
   createChatStore,
-  formatLocalTimestamp,
-  parseChatLog
+  formatLocalParts,
+  parseLegacyChatLog,
+  renderChatMarkdown
 };

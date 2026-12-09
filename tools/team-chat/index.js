@@ -28,7 +28,7 @@ function buildTools(registry, store) {
     {
       name: "post_message",
       description:
-        "Append a timestamped message to .team/chat.md. Validates `from` and all handles in `to` and `@mentions` in `text` against members.json, expanding aliases (e.g. @tu -> @teenage-ultron). If `to` is omitted, targets `@mentions` found in `text` or `@all` if none are present. Creates .team/chat.md on first post. Rejects unknown handles without writing.",
+        "Append a timestamped message to .team/chat.jsonl and re-render .team/chat.md. Validates `from` and handles in `to` and unquoted `@mentions` in `text` against members.json, expanding aliases (e.g. @tu -> @teenage-ultron). Handles inside backticks or quotes are ignored as mentions, and the sender's own handle is never added as a recipient. Extra `to` handles not already mentioned in `text` are prefixed so the log always shows recipients. Creates .team/chat.jsonl and .team/chat.md on first post.",
       inputSchema: {
         type: "object",
         properties: {
@@ -39,7 +39,7 @@ function buildTools(registry, store) {
           to: {
             type: "array",
             items: { type: "string" },
-            description: "Recipient handle(s), aliases, or \"all\" (e.g. [\"@baby-ultron\"] or [\"all\"]). Optional if @mentions are in text; defaults to [\"@all\"] when neither is given."
+            description: "Optional extra recipient handle(s), aliases, or \"all\" (e.g. [\"@baby-ultron\"]). Any handle not already @mentioned in text is prefixed to text. Sender's own handle is never added."
           },
           text: {
             type: "string",
@@ -77,7 +77,7 @@ function buildTools(registry, store) {
     {
       name: "read_chat",
       description:
-        "Read messages from .team/chat.md, ordered oldest-to-newest (newest last). When `for` is provided, filters to messages addressed to that handle, mentioning it in text, or sent to `@all`, and updates that member's last-read marker in .team/state.json. `since` accepts \"last\" (requires `for`) or a timestamp (`YYYY-MM-DD`, `YYYY-MM-DD HH:mm`, or ISO-8601, inclusive). `limit` returns at most the newest N matching messages (all matching messages when omitted).",
+        "Read messages from .team/chat.jsonl, ordered oldest-to-newest (newest last). When `for` is provided, filters to messages addressed to that handle, mentioning it in text, or sent to `@all`, skipping messages sent by `for` itself, and updates that member's last-read marker in .team/state.json. `since` accepts \"last\" (requires `for`) or a timestamp (`YYYY-MM-DD`, `YYYY-MM-DD HH:mm`, or ISO-8601, inclusive). `limit` returns at most the newest N matching messages (all matching messages when omitted).",
       inputSchema: {
         type: "object",
         properties: {
@@ -110,7 +110,7 @@ function buildTools(registry, store) {
     {
       name: "unread",
       description:
-        "Return messages in .team/chat.md addressed to `for`, mentioning `for`, or sent to `@all` since that member's last `read_chat` or `unread` call, ordered newest last, and advance that member's last-read marker in .team/state.json.",
+        "Return messages in .team/chat.jsonl addressed to `for`, mentioning `for`, or sent to `@all` (excluding messages sent by `for` itself) since that member's last `read_chat` or `unread` call, ordered newest last, and advance that member's last-read marker in .team/state.json.",
       inputSchema: {
         type: "object",
         properties: {

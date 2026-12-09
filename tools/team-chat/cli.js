@@ -54,8 +54,13 @@ function parsePostArgs(args) {
 }
 
 function formatMessageForTerminal(m) {
-  const issuePart = m.issue ? ` · #${m.issue}` : "";
-  return `${m.timestamp} · ${m.from} → ${m.to.join(", ")}${issuePart}\n  ${m.text.replace(/\n/g, "\n  ")}`;
+  const sender = m.from.replace(/^@/, "");
+  const issuePart = m.issue ? ` (#${m.issue})` : "";
+  const lines = String(m.text || "").split("\n");
+  const body = lines.length > 1
+    ? `${lines[0]}\n  ${lines.slice(1).join("\n  ")}`
+    : lines[0];
+  return `[${m.timestamp}] ${sender}${issuePart}: ${body}`;
 }
 
 function runCli(argv = process.argv.slice(2), { repoRoot = path.resolve(__dirname, "..", "..") } = {}) {

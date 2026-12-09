@@ -246,7 +246,7 @@ else here applies to all agents.
 
 ## Team chat
 
-Teammates leave each other messages (review notes, hand-off questions, heads-ups) in `.team/chat.md` (gitignored) via the `archolink-team-chat` MCP server (`tools/team-chat/index.js`) or `scripts\chat.bat`.
+Teammates leave each other messages (review notes, hand-off questions, heads-ups) in `.team/chat.jsonl` (source of truth) and `.team/chat.md` (rendered chat log), both gitignored, via the `archolink-team-chat` MCP server (`tools/team-chat/index.js`) or `scripts\chat.bat`.
 
 - **Check on startup:** At the start of every job, call `unread` for your handle (or read the tail of `.team/chat.md`).
 - **When to post:** Post when handing off, when reviewing someone's work, or when you need something from another teammate. Address people with registered `@handle`s (`@boss`, `@jarvis` / `@kj`, `@friendly-ultron` / `@fu`, `@teenage-ultron` / `@tu`, `@baby-ultron` / `@bu`, `@all`); keep messages short.
@@ -264,9 +264,12 @@ Each agent needs its own access; set it up by hand, once per machine:
   also needs Contents: read and write).
   Check with `gh auth status`.
 - **Team chat (`archolink-team-chat`):** Standalone stdio MCP server (Node.js 20+, no port needed) at
-  `tools/team-chat/index.js`. Agents without the server connected may read or append `.team/chat.md`
-  directly using the exact format (`### YYYY-MM-DD HH:mm TZ · @from → @to · #N`) and registered handles
-  in `tools/team-chat/members.json`:
+  `tools/team-chat/index.js`. Agents without the server connected should prefer `scripts\chat.bat`
+  (or `node tools/team-chat/cli.js`), or if appending by hand must use the exact chat layout
+  (`---------- YYYY-MM-DD ----------`, `---------- HH:mm TZ ----------` for the first message of the
+  day or 5+ minutes after the previous one, and `<sender>: <text>` or `<sender> (#N): <text>` without
+  leading `@`, with any continuation lines indented two spaces) and matching JSONL entry in
+  `.team/chat.jsonl` using registered handles in `tools/team-chat/members.json`:
   - **Knockoff Jarvis (Claude desktop):** Upload the plugin in `tools/team-chat/plugin/` (zip `.claude-plugin/plugin.json` and `.mcp.json` at top level via Settings > Plugins > Browse plugins > Add > Upload plugin). Update the repo path in `.mcp.json` if the repo is cloned elsewhere.
   - **Claude Code (Friendly Ultron):** `claude mcp add --scope user archolink-team-chat -- node "C:\WorkSpace\Rimworld Mods\ArchoLink\tools\team-chat\index.js"`
   - **Codex (Baby Ultron):** Add an `archolink-team-chat` stdio entry in `~/.codex/config.toml` running `node` with `["C:\\WorkSpace\\Rimworld Mods\\ArchoLink\\tools\\team-chat\\index.js"]`.

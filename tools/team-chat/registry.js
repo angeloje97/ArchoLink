@@ -36,6 +36,101 @@ function levenshtein(a, b) {
   return dp[a.length][b.length];
 }
 
+/**
+ * Splits text into plain segments and protected (backtick/quoted) segments so
+ * handles inside code spans or quotes are not treated as @mentions.
+ */
+function splitProtectedSegments(text) {
+  const segments = [];
+  let i = 0;
+  let plainStart = 0;
+
+  function flushPlain(end) {
+    if (end > plainStart) {
+      segments.push({ text: text.slice(plainStart, end), protected: false });
+    }
+  }
+
+  while (i < text.length) {
+    const ch = text[i];
+
+    // Backtick code spans (`...` or ```...```)
+    if (ch === "`") {
+      let tickCount = 1;
+      while (i + tickCount < text.length && text[i + tickCount] === "`") {
+        tickCount += 1;
+      }
+      const fence = "`".repeat(tickCount);
+      const closeIdx = text.indexOf(fence, i + tickCount);
+      if (closeIdx !== -1) {
+        flushPlain(i);
+        const end = closeIdx + tickCount;
+        segments.push({ text: text.slice(i, end), protected: true });
+        i = end;
+        plainStart = i;
+        continue;
+      }
+      i += tickCount;
+      continue;
+    }
+
+    // Double-quoted spans ("...")
+    if (ch === "\"") {
+      let j = i + 1;
+      let closed = false;
+      while (j < text.length) {
+        if (text[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (text[j] === "\"") {
+          closed = true;
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      if (closed) {
+        flushPlain(i);
+        segments.push({ text: text.slice(i, j), protected: true });
+        i = j;
+        plainStart = i;
+        continue;
+      }
+    }
+
+    // Single-quoted spans ('...'), avoiding apostrophes inside words like I'm or boss's
+    if (ch === "'" && (i === 0 || /[\s(\[{,:;]/.test(text[i - 1]))) {
+      let j = i + 1;
+      let closed = false;
+      while (j < text.length) {
+        if (text[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (text[j] === "'" && (j + 1 === text.length || /[\s)\]}.,:;!?]/.test(text[j + 1]))) {
+          closed = true;
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      if (closed) {
+        flushPlain(i);
+        segments.push({ text: text.slice(i, j), protected: true });
+        i = j;
+        plainStart = i;
+        continue;
+      }
+    }
+
+    i += 1;
+  }
+
+  flushPlain(text.length);
+  return segments;
+}
+
 function loadRegistry(membersPath = path.join(__dirname, "members.json")) {
   const raw = fs.readFileSync(membersPath, "utf8");
   const members = JSON.parse(raw);
@@ -123,23 +218,38 @@ function loadRegistry(membersPath = path.join(__dirname, "members.json")) {
     return member;
   }
 
-  function extractAndExpandMentions(text) {
+  function extractAndExpandMentions(text, { excludeHandle = null, ignoreUnknown = false } = {}) {
     if (typeof text !== "string") {
       throw new ValidationError("Message text must be a string.");
     }
     const mentions = [];
     const seen = new Set();
-    // Match @mentions at start of string or after a non-word character so emails (e.g. a@b.com) are ignored.
-    const expandedText = text.replace(/(^|[^a-zA-Z0-9_])@([a-zA-Z0-9_-]+)/g, (full, prefix, rawName) => {
-      const member = resolveMember(`@${rawName}`, { requirePoster: false, fieldName: "mention" });
-      if (!seen.has(member.handle)) {
-        seen.add(member.handle);
-        mentions.push(member.handle);
+    const segments = splitProtectedSegments(text);
+
+    const expandedSegments = segments.map((seg) => {
+      if (seg.protected) {
+        return seg.text;
       }
-      return `${prefix}${member.handle}`;
+      // Match @mentions at start of segment or after a non-word character so emails (e.g. a@b.com) are ignored.
+      return seg.text.replace(/(^|[^a-zA-Z0-9_])@([a-zA-Z0-9_-]+)/g, (full, prefix, rawName) => {
+        let member;
+        try {
+          member = resolveMember(`@${rawName}`, { requirePoster: false, fieldName: "mention" });
+        } catch (err) {
+          if (ignoreUnknown) {
+            return full;
+          }
+          throw err;
+        }
+        if (member.handle !== excludeHandle && !seen.has(member.handle)) {
+          seen.add(member.handle);
+          mentions.push(member.handle);
+        }
+        return `${prefix}${member.handle}`;
+      });
     });
 
-    return { text: expandedText, mentions };
+    return { text: expandedSegments.join(""), mentions };
   }
 
   function listMembers() {
@@ -164,5 +274,6 @@ function loadRegistry(membersPath = path.join(__dirname, "members.json")) {
 module.exports = {
   ValidationError,
   loadRegistry,
-  normalizeToken
+  normalizeToken,
+  splitProtectedSegments
 };

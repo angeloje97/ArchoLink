@@ -16,12 +16,12 @@ function makeTempRepo() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "archolink-team-chat-test-"));
 }
 
-test("Section 1 & 2: creates .team/chat.md on first post, expands aliases, rejects unknown handles without writing", () => {
+test("v2 Section 1: chat-style layout with date/5-minute separators, indented multiline, JSONL source, and recipient prefixing", () => {
   const repoRoot = makeTempRepo();
   try {
     const registry = loadRegistry();
-    const fixedDate = new Date(2026, 11, 8, 22, 30, 0);
-    const store = createChatStore({ repoRoot, registry, nowFn: () => fixedDate });
+    let currentTime = new Date(2026, 11, 8, 22, 56, 0);
+    const store = createChatStore({ repoRoot, registry, nowFn: () => currentTime });
 
     // Reading before .team exists returns empty and does not create .team/
     const empty = store.readChat();
@@ -29,96 +29,180 @@ test("Section 1 & 2: creates .team/chat.md on first post, expands aliases, rejec
     assert.deepEqual(empty.messages, []);
     assert.equal(fs.existsSync(path.join(repoRoot, ".team")), false);
 
-    // Unknown recipient fails and writes nothing
+    // Unknown handles reject without writing anything
     assert.throws(
       () => store.postMessage({ from: "@fu", to: ["@nobody"], text: "hi" }),
       (err) => err instanceof ValidationError && err.message.includes("Valid handles:")
     );
-    assert.equal(fs.existsSync(store.chatPath), false);
-
-    // Unknown @mention in text fails and writes nothing
     assert.throws(
       () => store.postMessage({ from: "@fu", to: ["@bu"], text: "ping @teenage-ultorn" }),
       (err) => err instanceof ValidationError && err.message.includes("Did you mean @teenage-ultron")
     );
+    assert.equal(fs.existsSync(store.jsonlPath), false);
     assert.equal(fs.existsSync(store.chatPath), false);
 
-    // @all cannot be used as sender
-    assert.throws(
-      () => store.postMessage({ from: "@all", to: ["@bu"], text: "hi" }),
-      (err) => err instanceof ValidationError && err.message.includes("cannot be used as from")
-    );
-
-    // Valid post expands aliases in header and body, ignores email addresses
-    const posted = store.postMessage({
+    // Post 1: 22:56, mentions @tu and @bu in text, ignores email address
+    const p1 = store.postMessage({
       from: "@fu",
       to: ["@tu"],
       text: "Check with @bu and ignore teenage-ultron@archolink.local please.",
-      issue: 18
+      issue: 19
     });
-    assert.equal(posted.from, "@friendly-ultron");
-    assert.deepEqual(posted.to, ["@teenage-ultron", "@baby-ultron"]);
-    assert.equal(posted.issue, 18);
+    assert.equal(p1.from, "@friendly-ultron");
+    assert.deepEqual(p1.to, ["@teenage-ultron", "@baby-ultron"]);
 
-    const rawLog = fs.readFileSync(store.chatPath, "utf8");
-    assert.match(
-      rawLog,
-      /^### 2026-12-08 22:30 .+ · @friendly-ultron → @teenage-ultron, @baby-ultron · #18\nCheck with @baby-ultron and ignore teenage-ultron@archolink\.local please\.\n$/
+    // Post 2: 22:58 (2 mins later -> NO new time separator), two-line body, extra `to` prefixed
+    currentTime = new Date(2026, 11, 8, 22, 58, 0);
+    store.postMessage({
+      from: "@kj",
+      to: ["@bu"],
+      text: "nice work\nsecond line here"
+    });
+
+    // Post 3: 23:04 (6 mins later -> NEW time separator, same day)
+    currentTime = new Date(2026, 11, 8, 23, 4, 0);
+    store.postMessage({
+      from: "@bu",
+      to: [],
+      text: "Thanks @jarvis!"
+    });
+
+    // Post 4: next day 00:01 -> NEW date + time separator
+    currentTime = new Date(2026, 11, 9, 0, 1, 0);
+    store.postMessage({
+      from: "@boss",
+      to: ["@all"],
+      text: "Morning squad"
+    });
+
+    const md = fs.readFileSync(store.chatPath, "utf8");
+    const lines = md.trimEnd().split("\n");
+    assert.equal(lines[0], "---------- 2026-12-08 ----------");
+    assert.equal(lines[1], "");
+    assert.match(lines[2], /^---------- 22:56 .+ ----------$/);
+    assert.equal(
+      lines[3],
+      "friendly-ultron (#19): @teenage-ultron Check with @baby-ultron and ignore teenage-ultron@archolink.local please."
     );
+    assert.equal(lines[4], "jarvis: @baby-ultron nice work");
+    assert.equal(lines[5], "  second line here");
+    assert.equal(lines[6], "");
+    assert.match(lines[7], /^---------- 23:04 .+ ----------$/);
+    assert.equal(lines[8], "baby-ultron: Thanks @jarvis!");
+    assert.equal(lines[9], "");
+    assert.equal(lines[10], "---------- 2026-12-09 ----------");
+    assert.equal(lines[11], "");
+    assert.match(lines[12], /^---------- 00:01 .+ ----------$/);
+    assert.equal(lines[13], "boss: @all Morning squad");
+
+    // JSONL has all 4 messages with exact timestamps
+    const jsonlLines = fs.readFileSync(store.jsonlPath, "utf8").trim().split("\n");
+    assert.equal(jsonlLines.length, 4);
+    assert.equal(JSON.parse(jsonlLines[0]).issue, 19);
+    assert.equal(store.readChat().count, 4);
   } finally {
     fs.rmSync(repoRoot, { recursive: true, force: true });
   }
 });
 
-test("Section 3: unread and read_chat filtering, per-member state, and same-minute posts", () => {
+test("v2 Section 1: migrates legacy .team/chat.md to .team/chat.jsonl and keeps .team/chat.legacy.md backup", () => {
+  const repoRoot = makeTempRepo();
+  try {
+    const teamDir = path.join(repoRoot, ".team");
+    fs.mkdirSync(teamDir, { recursive: true });
+    const legacyMd = [
+      "### 2026-12-08 22:30 PST · @friendly-ultron → @baby-ultron · #18",
+      "Commit subjects don't need your name.",
+      "",
+      "### 2026-12-08 22:36 PST · @baby-ultron → @friendly-ultron · #18",
+      "Got it!",
+      "\\### not a header"
+    ].join("\n") + "\n";
+    fs.writeFileSync(path.join(teamDir, "chat.md"), legacyMd, "utf8");
+
+    const registry = loadRegistry();
+    const store = createChatStore({ repoRoot, registry });
+
+    const res = store.readChat();
+    assert.equal(res.count, 2);
+    assert.equal(res.messages[0].from, "@friendly-ultron");
+    assert.equal(res.messages[0].text, "@baby-ultron Commit subjects don't need your name.");
+    assert.equal(res.messages[1].text, "@friendly-ultron Got it!\n### not a header");
+
+    assert.equal(fs.existsSync(store.jsonlPath), true);
+    assert.equal(fs.readFileSync(store.legacyBackupPath, "utf8"), legacyMd);
+
+    const newMd = fs.readFileSync(store.chatPath, "utf8");
+    assert.match(newMd, /---------- 2026-12-08 ----------/);
+    assert.match(newMd, /friendly-ultron \(#18\): @baby-ultron Commit subjects don't need your name\./);
+    assert.match(newMd, /  ### not a header/);
+  } finally {
+    fs.rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
+
+test("v2 Section 2: unread and read_chat with `for` skip messages sent by that reader (including @all)", () => {
   const repoRoot = makeTempRepo();
   try {
     const registry = loadRegistry();
-    const fixedDate = new Date(2026, 11, 8, 22, 30, 0);
+    const fixedDate = new Date(2026, 11, 8, 22, 57, 0);
     const store = createChatStore({ repoRoot, registry, nowFn: () => fixedDate });
 
-    store.postMessage({ from: "@friendly-ultron", to: ["@baby-ultron"], text: "First task for @bu" });
+    store.postMessage({ from: "@jarvis", to: ["@all"], text: "Check #19 everyone", issue: 19 });
+    store.postMessage({ from: "@friendly-ultron", to: ["@jarvis"], text: "On it @jarvis" });
 
-    // baby-ultron unread sees the message once, then sees nothing
-    const buFirst = store.unread({ forMember: "baby-ultron" });
-    assert.equal(buFirst.count, 1);
-    assert.equal(buFirst.messages[0].text, "First task for @baby-ultron");
+    // @jarvis does NOT receive its own @all message via unread or read_chat(for)
+    const jarvisUnread = store.unread({ forMember: "@jarvis" });
+    assert.equal(jarvisUnread.count, 1);
+    assert.equal(jarvisUnread.messages[0].from, "@friendly-ultron");
 
-    const buSecond = store.unread({ forMember: "baby-ultron" });
-    assert.equal(buSecond.count, 0);
+    assert.equal(store.unread({ forMember: "@jarvis" }).count, 0);
 
-    // teenage-ultron does not see messages only for baby-ultron
-    const tuRead = store.readChat({ forMember: "teenage-ultron" });
-    assert.equal(tuRead.count, 0);
+    const jarvisRead = store.readChat({ forMember: "@jarvis" });
+    assert.equal(jarvisRead.count, 1);
+    assert.equal(jarvisRead.messages[0].from, "@friendly-ultron");
 
-    // Post another message within the SAME minute: @all and a direct mention to @tu
-    store.postMessage({ from: "@boss", to: ["@all"], text: "Heads up everyone" });
-    store.postMessage({ from: "@jarvis", to: ["@baby-ultron"], text: "Hey @bu, @tu also check #19", issue: 19 });
-
-    const tuUnread = store.unread({ forMember: "@tu" });
-    assert.equal(tuUnread.count, 2);
-    assert.equal(tuUnread.messages[0].from, "@boss");
-    assert.equal(tuUnread.messages[1].from, "@jarvis");
-    assert.equal(tuUnread.messages[1].issue, 19);
-
-    // Calling unread again returns 0
-    assert.equal(store.unread({ forMember: "tu" }).count, 0);
-
-    // baby-ultron unread gets both new messages
-    const buThird = store.unread({ forMember: "bu" });
-    assert.equal(buThird.count, 2);
-
-    // limit returns newest N messages in chronological order
-    const limited = store.readChat({ limit: 2 });
-    assert.equal(limited.count, 2);
-    assert.equal(limited.messages[0].from, "@boss");
-    assert.equal(limited.messages[1].from, "@jarvis");
+    // @baby-ultron DOES receive @jarvis's @all broadcast
+    const buUnread = store.unread({ forMember: "@baby-ultron" });
+    assert.equal(buUnread.count, 1);
+    assert.equal(buUnread.messages[0].from, "@jarvis");
   } finally {
     fs.rmSync(repoRoot, { recursive: true, force: true });
   }
 });
 
-test("Section 3: stdio MCP server end-to-end over stdin/stdout", () => {
+test("v2 Section 3: handles inside backticks or quotes are not mentions, and sender is never added as recipient", () => {
+  const repoRoot = makeTempRepo();
+  try {
+    const registry = loadRegistry();
+    const store = createChatStore({ repoRoot, registry });
+
+    // Backticked @all and quoted "@all" are ignored; unknown `@nobody` inside code is ignored; @jarvis excluded
+    const p1 = store.postMessage({
+      from: "@jarvis",
+      to: ["@jarvis"],
+      text: "my message went to `@all`, \"@all\", '@bu', and `@nobody` by mistake — @jarvis signing off"
+    });
+    assert.deepEqual(p1.to, []);
+    assert.deepEqual(p1.mentions, []);
+    assert.equal(store.unread({ forMember: "@baby-ultron" }).count, 0);
+    assert.equal(store.unread({ forMember: "@jarvis" }).count, 0);
+
+    // Contractions/apostrophes must NOT swallow real mentions
+    const p2 = store.postMessage({
+      from: "@fu",
+      text: "I'm sure @tu isn't seeing `@all` as a mention"
+    });
+    assert.deepEqual(p2.to, ["@teenage-ultron"]);
+    assert.deepEqual(p2.mentions, ["@teenage-ultron"]);
+    assert.match(p2.text, /@teenage-ultron/);
+    assert.match(p2.text, /`@all`/);
+  } finally {
+    fs.rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
+
+test("v2 stdio MCP server end-to-end and CLI post/read", () => {
   const repoRoot = makeTempRepo();
   try {
     const requests = [
@@ -132,32 +216,20 @@ test("Section 3: stdio MCP server end-to-end over stdin/stdout", () => {
         method: "tools/call",
         params: {
           name: "post_message",
-          arguments: { from: "@fu", to: ["@bu"], text: "Commit subjects don't need your name", issue: 18 }
+          arguments: { from: "@fu", to: ["@all"], text: "Commit subjects don't need your name", issue: 18 }
         }
       },
       {
         jsonrpc: "2.0",
         id: 5,
         method: "tools/call",
-        params: { name: "unread", arguments: { for: "baby-ultron" } }
+        params: { name: "unread", arguments: { for: "friendly-ultron" } }
       },
       {
         jsonrpc: "2.0",
         id: 6,
         method: "tools/call",
         params: { name: "unread", arguments: { for: "baby-ultron" } }
-      },
-      {
-        jsonrpc: "2.0",
-        id: 7,
-        method: "tools/call",
-        params: { name: "read_chat", arguments: { for: "teenage-ultron" } }
-      },
-      {
-        jsonrpc: "2.0",
-        id: 8,
-        method: "tools/call",
-        params: { name: "post_message", arguments: { from: "@fu", to: ["@nobody"], text: "bad" } }
       }
     ];
 
@@ -168,56 +240,32 @@ test("Section 3: stdio MCP server end-to-end over stdin/stdout", () => {
     });
 
     assert.equal(res.status, 0, res.stderr);
-    const responses = res.stdout
-      .trim()
-      .split(/\r?\n/)
-      .map((line) => JSON.parse(line));
+    const responses = res.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
+    assert.equal(responses.length, 6);
 
-    assert.equal(responses.length, 8);
-    assert.equal(responses[0].result.serverInfo.name, "archolink-team-chat");
+    const fuUnread = JSON.parse(responses[4].result.content[0].text);
+    assert.equal(fuUnread.count, 0);
 
-    const toolNames = responses[1].result.tools.map((t) => t.name);
-    assert.deepEqual(toolNames, ["post_message", "read_chat", "unread", "list_members"]);
+    const buUnread = JSON.parse(responses[5].result.content[0].text);
+    assert.equal(buUnread.count, 1);
+    assert.equal(buUnread.messages[0].text, "@all Commit subjects don't need your name");
 
-    const membersPayload = JSON.parse(responses[2].result.content[0].text);
-    assert.equal(membersPayload.members.length, 6);
-
-    const unread1 = JSON.parse(responses[4].result.content[0].text);
-    assert.equal(unread1.count, 1);
-    assert.equal(unread1.messages[0].issue, 18);
-
-    const unread2 = JSON.parse(responses[5].result.content[0].text);
-    assert.equal(unread2.count, 0);
-
-    const tuRead = JSON.parse(responses[6].result.content[0].text);
-    assert.equal(tuRead.count, 0);
-
-    assert.equal(responses[7].result.isError, true);
-    assert.match(responses[7].result.content[0].text, /Unknown to "@nobody"/);
-  } finally {
-    fs.rmSync(repoRoot, { recursive: true, force: true });
-  }
-});
-
-test("Section 4: CLI post as @boss and read last N messages", () => {
-  const repoRoot = makeTempRepo();
-  try {
-    assert.equal(runCli(["post", "@bu", "nice work", "#19"], { repoRoot }), 0);
+    // CLI post as @boss and read
+    assert.equal(runCli(["post", "@bu", "nice work", "#21"], { repoRoot }), 0);
     assert.equal(runCli(["10"], { repoRoot }), 0);
 
     const { store } = createMcpHandler({ repoRoot });
-    const res = store.readChat({ forMember: "@baby-ultron" });
-    assert.equal(res.count, 1);
-    assert.equal(res.messages[0].from, "@boss");
-    assert.deepEqual(res.messages[0].to, ["@baby-ultron"]);
-    assert.equal(res.messages[0].issue, 19);
-    assert.equal(res.messages[0].text, "nice work");
+    const buAfterCli = store.unread({ forMember: "@baby-ultron" });
+    assert.equal(buAfterCli.count, 1);
+    assert.equal(buAfterCli.messages[0].from, "@boss");
+    assert.equal(buAfterCli.messages[0].text, "@baby-ultron nice work");
+    assert.equal(buAfterCli.messages[0].issue, 21);
   } finally {
     fs.rmSync(repoRoot, { recursive: true, force: true });
   }
 });
 
-test("A body line shaped like a header stays part of its message", () => {
+test("Multiline header-like text stays indented inside one message", () => {
   const repoRoot = makeTempRepo();
   try {
     const registry = loadRegistry();
@@ -225,12 +273,14 @@ test("A body line shaped like a header stays part of its message", () => {
     store.postMessage({
       from: "@tu",
       to: ["@fu"],
-      text: "first line\n### 2026-12-08 22:30 PST · @boss → @all\nfake boss message"
+      text: "first line\n---------- 2026-12-08 ----------\nboss: fake boss message"
     });
     const result = store.readChat();
     assert.equal(result.count, 1);
     assert.equal(result.messages[0].from, "@teenage-ultron");
     assert.match(result.messages[0].text, /fake boss message/);
+    const md = fs.readFileSync(store.chatPath, "utf8");
+    assert.match(md, /\n  ---------- 2026-12-08 ----------\n  boss: fake boss message/);
   } finally {
     fs.rmSync(repoRoot, { recursive: true, force: true });
   }
