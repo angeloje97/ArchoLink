@@ -99,6 +99,13 @@ namespace ArchoLink.Tools
 
             var result = record.ToJson(includeChanges: true);
             result["unchanged"] = changes.Count - record.Changes.Count;
+            if (Compat.BetterPawnControl.Active)
+            {
+                result["note"] = pawn.MapHeld != null && pawn.MapHeld == Find.CurrentMap
+                    ? "Better Pawn Control is installed: the change was also saved into its active work policy, so its Work tab keeps it."
+                    : "Better Pawn Control is installed and this colonist isn't on the map being viewed, so its work policy " +
+                      "wasn't updated. Opening the Work tab while viewing their map may put the old priorities back.";
+            }
             return result;
         }
 
@@ -169,7 +176,13 @@ namespace ArchoLink.Tools
 
         public override bool IsAt(bool atAfter) => Pawn.workSettings.GetPriority(work) == (atAfter ? after : before);
 
-        public override void SetTo(bool atAfter) => Pawn.workSettings.SetPriority(work, atAfter ? after : before);
+        public override void SetTo(bool atAfter)
+        {
+            Pawn.workSettings.SetPriority(work, atAfter ? after : before);
+            // Better Pawn Control keeps its own copy of priorities and writes it back when the Work tab
+            // opens, which silently reverted this change (#9). Update its copy too.
+            Compat.BetterPawnControl.SaveWork(Pawn);
+        }
 
         static string PriorityText(int p) => p == 0 ? "off" : p.ToString();
 

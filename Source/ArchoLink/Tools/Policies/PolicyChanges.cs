@@ -380,7 +380,12 @@ namespace ArchoLink.Tools.Policies
 
         public override bool IsAt(bool after) => Kind.Get(Pawn)?.id == (after ? afterId : beforeId);
 
-        public override void SetTo(bool after) => Kind.Set(Pawn, Kind.ById(after ? afterId : beforeId));
+        public override void SetTo(bool after)
+        {
+            Kind.Set(Pawn, Kind.ById(after ? afterId : beforeId));
+            // Otherwise Better Pawn Control's Assign tab puts the old policy back when it opens (#9).
+            Compat.BetterPawnControl.SaveAssign(Pawn);
+        }
 
         public override void ExposeData()
         {

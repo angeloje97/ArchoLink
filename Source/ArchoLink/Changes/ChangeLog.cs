@@ -170,12 +170,30 @@ namespace ArchoLink.Changes
             }
             catch
             {
-                for (int i = done.Count - 1; i >= 0; i--)
-                {
-                    try { done[i].SetTo(!after); }
-                    catch (Exception e) { Log.Warning($"[ArchoLink] Couldn't roll back '{done[i].Label}': {e.Message}"); }
-                }
+                RollBack(done, after);
                 throw;
+            }
+
+            // Read every value back. If the game (or another mod) didn't keep one, report it instead of
+            // claiming success, and put everything back so the log never holds an action that isn't in effect.
+            var notKept = changes.Where(c => !c.IsAt(after)).ToList();
+            if (notKept.Count > 0)
+            {
+                string details = string.Join("; ", notKept.Select(c =>
+                    $"{c.Label} is {c.CurrentText} (wanted {(after ? c.AfterText : c.BeforeText)})"));
+                RollBack(done, after);
+                throw new McpToolException(
+                    $"The game didn't keep the new values: {details}. Another mod may be overriding them. " +
+                    "Nothing was changed.");
+            }
+        }
+
+        static void RollBack(List<Change> done, bool after)
+        {
+            for (int i = done.Count - 1; i >= 0; i--)
+            {
+                try { done[i].SetTo(!after); }
+                catch (Exception e) { Log.Warning($"[ArchoLink] Couldn't roll back '{done[i].Label}': {e.Message}"); }
             }
         }
 

@@ -111,6 +111,7 @@ ArchoLink/
       MainThread.cs        Runs game reads/writes safely on RimWorld's main thread.
       Mcp/McpServer.cs     The MCP server itself.
       Changes/             Change log, undo/redo, and the log window.
+      Compat/              Support for other mods (Better Pawn Control keeps its own copy of priorities).
       Connect/             Per-app connect tutorials on the settings page, and the plugin file maker.
       Tools/               The tools the AI can call.
 ```
