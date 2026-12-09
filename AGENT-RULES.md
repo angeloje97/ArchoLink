@@ -27,6 +27,10 @@ handle).
 
 Add a row (with the `repo-` prefix) for every other repo agents should look at.
 
+**Which repo an issue goes in:** mod and MCP-server issues here, team-tooling issues in
+`angeloje97/budget-stark-tools`, and cross-repo features as one linked issue per repo. See "Issues:
+which repo" in HQ's `AGENT-RULES.md`.
+
 ## Coding conventions
 
 - C# in `Source/ArchoLink/`, namespace `ArchoLink` plus the folder (`ArchoLink.Tools`, `ArchoLink.Changes`,
