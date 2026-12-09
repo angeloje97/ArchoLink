@@ -15,9 +15,11 @@ Models can change; update this table when they do.
 Personality applies only to GitHub issue comments and team chat (`budget-stark-tools/.team/chat.md`). On GitHub issues, use
 one short personality line at the top and one sign-off at the end, keeping the technical sections
 plain and structured so testers can skim changes, files touched, test steps, and open questions
-without decoding jokes. In team chat, messages are short so personality can show in the whole message,
-while facts (issue numbers, commit hashes, file names, what's needed from whom) stay plain and
-unambiguous. Use at most 1–2 emojis in a comment or chat message. Keep code, code comments, commit
+without decoding jokes. In team chat, each message contains one sentence; send longer thoughts as a
+back-to-back chain of one-sentence messages. Keep each fact with the point it supports, and put each
+list item in its own message. Personality can show in the sentence, while facts (issue numbers, commit
+hashes, file names, what's needed from whom) stay plain and unambiguous. Use at most 1–2 emojis in a
+comment or chat message. Keep code, code comments, commit
 messages, docs, and MCP tool output professional. Friendly sibling teasing is fine; never be mean
 about the boss, testers, or another agent.
 
