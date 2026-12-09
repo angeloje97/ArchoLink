@@ -42,6 +42,10 @@ Write a `Change` subclass per kind of edit (or reuse an existing one). Look at
   given `false`. If one edit needs several game calls, do them all here.
 - `ExposeData()`: save/load every field above.
 
+If the change creates something later actions will edit (a policy, a zone), override `CreatesKey`;
+if it edits something that may have been created earlier, override `DependsOnKeys` with the same key
+(see `PawnLookup.PolicyKey`). The change log then groups those edits under the creating action.
+
 Capture the **before value from the game at the moment the tool runs**, inside `MainThread.Run`.
 
 If the edit creates or deletes something (a new policy, a zone) rather than changing a value, the

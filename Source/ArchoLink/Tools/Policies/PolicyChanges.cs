@@ -15,6 +15,9 @@ namespace ArchoLink.Tools.Policies
     {
         public static Pawn ById(string id) =>
             PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead.FirstOrDefault(p => p.ThingID == id);
+
+        /// <summary>The change-log key for one policy, used to group edits under the action that created it.</summary>
+        public static string PolicyKey(string kindKey, int id) => $"policy:{kindKey}:{id}";
     }
 
     /// <summary>Base for a change to one setting of one policy.</summary>
@@ -36,6 +39,8 @@ namespace ArchoLink.Tools.Policies
         protected PolicyKind Kind => PolicyKind.FromKey(kindKey);
         protected Policy Policy => Kind?.ById(policyId);
         protected string PolicyName => $"{Kind?.Title ?? kindKey} policy '{policyLabel}'";
+
+        public override IEnumerable<string> DependsOnKeys => new[] { PawnLookup.PolicyKey(kindKey, policyId) };
 
         public override string Unavailable
         {
@@ -380,6 +385,8 @@ namespace ArchoLink.Tools.Policies
 
         public override bool IsAt(bool after) => Kind.Get(Pawn)?.id == (after ? afterId : beforeId);
 
+        public override IEnumerable<string> DependsOnKeys => new[] { PawnLookup.PolicyKey(kindKey, afterId) };
+
         public override void SetTo(bool after)
         {
             Kind.Set(Pawn, Kind.ById(after ? afterId : beforeId));
@@ -467,6 +474,9 @@ namespace ArchoLink.Tools.Policies
         }
 
         public override bool IsAt(bool after) => (Kind.ById(snapshot.id) != null) == (after ? existsAfter : !existsAfter);
+
+        // Creating a policy makes later edits to it (and assignments to it) its children in the change log.
+        public override string CreatesKey => existsAfter && snapshot != null ? PawnLookup.PolicyKey(kindKey, snapshot.id) : null;
 
         public override void SetTo(bool after)
         {

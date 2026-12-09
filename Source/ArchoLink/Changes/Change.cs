@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Verse;
 
 namespace ArchoLink.Changes
@@ -43,6 +44,16 @@ namespace ArchoLink.Changes
         public abstract void SetTo(bool after);
 
         public abstract void ExposeData();
+
+        /// <summary>
+        /// Optional. A key naming something this change brings into existence, e.g. "policy:apparel:5" for
+        /// creating apparel policy 5. Later actions whose <see cref="DependsOnKeys"/> include it are grouped
+        /// under this change's action as its children (undoing the parent undoes them too).
+        /// </summary>
+        public virtual string CreatesKey => null;
+
+        /// <summary>Optional. Keys of things this change needs to exist, e.g. the policy it edits.</summary>
+        public virtual IEnumerable<string> DependsOnKeys => null;
 
         public override string ToString() => $"{Label}: {BeforeText} -> {AfterText}";
     }

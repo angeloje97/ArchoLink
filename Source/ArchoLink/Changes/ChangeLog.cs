@@ -19,6 +19,23 @@ namespace ArchoLink.Changes
     /// the action wrote. If the player (or a later action) changed it since, that is a conflict and the
     /// undo stops and says what differs, unless force is set. Redo does the same check the other way.
     /// </summary>
+    /// <summary>Which related actions a redo brings back.</summary>
+    public enum RedoMode
+    {
+        /// <summary>Just this action. Not allowed while its parent is undone.</summary>
+        Only,
+        /// <summary>Its undone parent (and grandparents) first, then this action.</summary>
+        WithParent,
+        /// <summary>The whole group: the top parent, then every undone action under it, oldest first.</summary>
+        Group,
+    }
+
+    /// <summary>An undo or redo stopped because the game changed since; retrying with force overwrites.</summary>
+    public class ChangeConflictException : McpToolException
+    {
+        public ChangeConflictException(string message) : base(message) { }
+    }
+
     public class ChangeLog : IExposable
     {
         /// <summary>Oldest entries are dropped past this, so the save file doesn't grow forever.</summary>
@@ -55,13 +72,58 @@ namespace ArchoLink.Changes
 
             var record = NewRecord(ChangeKind.Action, tool, source, summary);
             record.Changes = real;
+            record.ParentId = FindParent(real)?.Id ?? 0;
             Add(record);
             return record;
         }
 
         /// <summary>
-        /// Undoes an action: the given id, or the most recent applied one. Logs an Undo entry pointing at it
-        /// and returns that entry.
+        /// The applied action that created something these changes depend on (e.g. the "create policy
+        /// 'Winter'" action for edits to Winter), or null. The newest such action wins.
+        /// </summary>
+        ChangeRecord FindParent(List<Change> changes)
+        {
+            var needs = new HashSet<string>(changes.SelectMany(c => c.DependsOnKeys ?? Enumerable.Empty<string>()));
+            // A change that creates the thing it touches isn't a child of anything for that thing.
+            needs.ExceptWith(changes.Select(c => c.CreatesKey).Where(k => k != null));
+            if (needs.Count == 0) return null;
+            return records.LastOrDefault(r => r.Kind == ChangeKind.Action && !r.Undone &&
+                                              r.Changes.Any(c => c.CreatesKey != null && needs.Contains(c.CreatesKey)));
+        }
+
+        /// <summary>The actions grouped directly under this one, oldest first.</summary>
+        public List<ChangeRecord> Children(ChangeRecord parent) =>
+            records.Where(r => r.Kind == ChangeKind.Action && r.ParentId == parent.Id && r.Id != parent.Id).ToList();
+
+        /// <summary>Every action under this one (children, their children...), oldest first.</summary>
+        public List<ChangeRecord> Descendants(ChangeRecord parent)
+        {
+            var result = new List<ChangeRecord>();
+            var seen = new HashSet<int> { parent.Id };
+            var queue = new Queue<ChangeRecord>(new[] { parent });
+            while (queue.Count > 0)
+                foreach (ChangeRecord child in Children(queue.Dequeue()))
+                    if (seen.Add(child.Id)) { result.Add(child); queue.Enqueue(child); }
+            return result.OrderBy(r => r.Id).ToList();
+        }
+
+        /// <summary>The parent action, or null if it has none or it dropped out of the log.</summary>
+        public ChangeRecord Parent(ChangeRecord r) => r.ParentId > 0 ? Find(r.ParentId) : null;
+
+        /// <summary>Ancestors from the top of the group down to the direct parent.</summary>
+        public List<ChangeRecord> Ancestors(ChangeRecord r)
+        {
+            var result = new List<ChangeRecord>();
+            var seen = new HashSet<int> { r.Id };
+            for (ChangeRecord p = Parent(r); p != null && seen.Add(p.Id); p = Parent(p))
+                result.Insert(0, p);
+            return result;
+        }
+
+        /// <summary>
+        /// Undoes an action: the given id, or the most recent applied one. If it has child actions
+        /// (see <see cref="ChangeRecord.ParentId"/>), the applied ones are undone first, newest first, all
+        /// as one step. Logs one Undo entry pointing at the action and returns it.
         /// </summary>
         public ChangeRecord Undo(int? actionId, bool force, string tool, string source)
         {
@@ -73,29 +135,30 @@ namespace ArchoLink.Changes
             if (target.Undone)
                 throw new McpToolException($"Action #{target.Id} is already undone. Use redo to apply it again.");
 
-            ThrowIfUnavailable(target.Changes, "undo");
-            if (!force) ThrowIfConflicts(target, expectAfter: true, "undo");
+            List<ChangeRecord> steps = Descendants(target).Where(r => !r.Undone).OrderByDescending(r => r.Id).ToList();
+            steps.Add(target);
+            RunSteps(steps, after: false, force, "undo");
 
-            SetAll(target.Changes, after: false);
-            target.Undone = true;
-
-            var record = NewRecord(ChangeKind.Undo, tool, source, $"Undid #{target.Id}: {target.Summary}");
+            int others = steps.Count - 1;
+            var record = NewRecord(ChangeKind.Undo, tool, source,
+                $"Undid #{target.Id}: {target.Summary}{Linked(others)}");
             record.RefId = target.Id;
+            record.GroupIds = steps.Select(r => r.Id).ToList();
             Add(record);
             return record;
         }
 
         /// <summary>
-        /// Re-applies an undone action: the given id, or the one undone most recently. Logs a Redo entry.
+        /// Re-applies an undone action: the given id, or the one undone most recently. Logs one Redo entry.
+        /// <paramref name="mode"/> picks which related actions come along (see <see cref="RedoMode"/>);
+        /// null means <see cref="DefaultRedoMode"/>.
         /// </summary>
-        public ChangeRecord Redo(int? actionId, bool force, string tool, string source)
+        public ChangeRecord Redo(int? actionId, RedoMode? mode, bool force, string tool, string source)
         {
             ChangeRecord target;
             if (actionId.HasValue)
             {
                 target = GetAction(actionId.Value);
-                if (!target.Undone)
-                    throw new McpToolException($"Action #{target.Id} is not undone, so there is nothing to redo.");
             }
             else
             {
@@ -107,16 +170,104 @@ namespace ArchoLink.Changes
                     ?? throw new McpToolException("There is nothing to redo.");
             }
 
-            ThrowIfUnavailable(target.Changes, "redo");
-            if (!force) ThrowIfConflicts(target, expectAfter: false, "redo");
+            RedoMode m = mode ?? DefaultRedoMode(target);
+            List<ChangeRecord> steps = RedoSteps(target, m);
+            if (steps.Count == 0)
+                throw new McpToolException($"Action #{target.Id} is not undone, and nothing related to it is either, so there is nothing to redo.");
 
-            SetAll(target.Changes, after: true);
-            target.Undone = false;
+            RunSteps(steps, after: true, force, "redo");
 
-            var record = NewRecord(ChangeKind.Redo, tool, source, $"Redid #{target.Id}: {target.Summary}");
+            int others = steps.Count(r => r.Id != target.Id);
+            var record = NewRecord(ChangeKind.Redo, tool, source,
+                $"Redid #{target.Id}: {target.Summary}{Linked(others)}");
             record.RefId = target.Id;
+            record.GroupIds = steps.Select(r => r.Id).ToList();
             Add(record);
             return record;
+        }
+
+        /// <summary>
+        /// What redo does when no mode is given: an action whose parent is undone comes back with its
+        /// parent (it may not make sense alone, e.g. edits to a deleted policy); anything else comes back alone.
+        /// </summary>
+        public RedoMode DefaultRedoMode(ChangeRecord target) =>
+            Ancestors(target).Any(a => a.Undone) ? RedoMode.WithParent : RedoMode.Only;
+
+        /// <summary>The redo modes that make sense for this action right now, for buttons and menus.</summary>
+        public List<RedoMode> RedoModes(ChangeRecord target)
+        {
+            var modes = new List<RedoMode>();
+            bool parentUndone = Ancestors(target).Any(a => a.Undone);
+            if (target.Undone && !parentUndone) modes.Add(RedoMode.Only);
+            if (target.Undone && parentUndone) modes.Add(RedoMode.WithParent);
+            // The whole group, if that would bring back more than the options above.
+            ChangeRecord root = Ancestors(target).FirstOrDefault() ?? target;
+            int groupCount = new[] { root }.Concat(Descendants(root)).Count(r => r.Undone);
+            int otherCount = modes.Count > 0 ? RedoSteps(target, modes[0]).Count : 0;
+            if (groupCount > otherCount) modes.Add(RedoMode.Group);
+            return modes;
+        }
+
+        /// <summary>The actions a redo in this mode would re-apply, in the order it applies them.</summary>
+        public List<ChangeRecord> RedoSteps(ChangeRecord target, RedoMode mode)
+        {
+            List<ChangeRecord> ancestors = Ancestors(target);
+            switch (mode)
+            {
+                case RedoMode.Only:
+                    if (!target.Undone) return new List<ChangeRecord>();
+                    ChangeRecord undoneParent = ancestors.LastOrDefault(a => a.Undone);
+                    if (undoneParent != null)
+                        throw new McpToolException(
+                            $"Action #{target.Id} depends on #{undoneParent.Id} ({undoneParent.Summary}), which is undone. " +
+                            "Redo it with its parent (mode with_parent) or the whole group (mode group).");
+                    return new List<ChangeRecord> { target };
+                case RedoMode.WithParent:
+                    var steps = ancestors.Where(a => a.Undone).ToList();
+                    if (target.Undone) steps.Add(target);
+                    return steps;
+                case RedoMode.Group:
+                    ChangeRecord root = ancestors.FirstOrDefault() ?? target;
+                    return new[] { root }.Concat(Descendants(root)).Where(r => r.Undone).OrderBy(r => r.Id).ToList();
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(mode));
+            }
+        }
+
+        static string Linked(int others) =>
+            others == 0 ? "" : $" (and {others} linked action{(others == 1 ? "" : "s")})";
+
+        /// <summary>
+        /// Undoes (after = false) or redoes (after = true) several actions in order, as one step: each is
+        /// checked right before it runs, and if one can't run, the ones already done are put back.
+        /// </summary>
+        void RunSteps(List<ChangeRecord> steps, bool after, bool force, string verb)
+        {
+            var done = new List<ChangeRecord>();
+            try
+            {
+                foreach (ChangeRecord step in steps)
+                {
+                    ThrowIfUnavailable(step.Changes, verb, step);
+                    if (!force) ThrowIfConflicts(step, expectAfter: !after, verb);
+                    SetAll(step.Changes, after);
+                    step.Undone = !after;
+                    done.Add(step);
+                }
+            }
+            catch
+            {
+                for (int i = done.Count - 1; i >= 0; i--)
+                {
+                    try
+                    {
+                        SetAll(done[i].Changes, !after);
+                        done[i].Undone = after;
+                    }
+                    catch (Exception e) { Log.Warning($"[ArchoLink] Couldn't put #{done[i].Id} back: {e.Message}"); }
+                }
+                throw;
+            }
         }
 
         /// <summary>Text for a conflict check, without changing anything. Null when there is no conflict.</summary>
@@ -139,18 +290,19 @@ namespace ArchoLink.Changes
             return r;
         }
 
-        static void ThrowIfUnavailable(IEnumerable<Change> changes, string verb)
+        static void ThrowIfUnavailable(IEnumerable<Change> changes, string verb, ChangeRecord action = null)
         {
             var reasons = changes.Select(c => c.Unavailable).Where(r => r != null).Distinct().ToList();
             if (reasons.Count > 0)
-                throw new McpToolException($"Can't {verb}: {string.Join("; ", reasons)}.");
+                throw new McpToolException(
+                    $"Can't {verb}{(action != null ? $" #{action.Id}" : "")}: {string.Join("; ", reasons)}. Nothing was changed.");
         }
 
         static void ThrowIfConflicts(ChangeRecord action, bool expectAfter, string verb)
         {
             string conflicts = Conflicts(action, expectAfter);
             if (conflicts != null)
-                throw new McpToolException(
+                throw new ChangeConflictException(
                     $"Can't {verb} #{action.Id}: the game changed since. {conflicts}. " +
                     $"Nothing was changed. Call {verb} again with force=true to {verb} anyway, " +
                     "which overwrites those values.");

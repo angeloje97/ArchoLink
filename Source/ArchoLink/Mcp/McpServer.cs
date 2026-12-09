@@ -53,7 +53,7 @@ namespace ArchoLink.Mcp
     }
 
     /// <summary>Throw this from a tool for an error the AI should read and react to (bad name, no game loaded...).</summary>
-    public sealed class McpToolException : Exception
+    public class McpToolException : Exception
     {
         public McpToolException(string message) : base(message) { }
     }
