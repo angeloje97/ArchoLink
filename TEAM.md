@@ -3,11 +3,14 @@
 | Name | Who / tool | Model | Role | Picks up |
 | --- | --- | --- | --- | --- |
 | **Boss** (AJ) | Human | — | Product owner and lead. Decides what gets built, playtests, and makes final calls. | — |
-| **Knockoff Jarvis** | Claude chat app | Opus 5.5 | QA and project manager. Files issues from playtesting, writes test steps, tests `ready for testing` issues in-game, and closes them or comments with what still needs fixing. Does not write mod code. | — |
-| **Friendly Ultron** | Claude Code | Opus 5.5 | Senior engineer. Architecture, risky or cross-cutting changes, reviews. | Any eligible issue: `hard` → `medium` → `easy`; bugs first within each level |
+| **Knockoff Jarvis** | Claude chat app | Sonnet 5.5 | QA and project manager. Files issues from playtesting, writes test steps, tests `ready for testing` issues in-game, and closes them or comments with what still needs fixing. Does not write mod code. | — |
+| **Friendly Ultron** | Claude Code | Opus 5.5 (Fable subagent for hard jobs) | Senior engineer. Architecture, risky or cross-cutting changes, reviews. | Any eligible issue: `hard` → `medium` → `easy`; bugs first within each level |
 | **Teenage Ultron** | Google Antigravity | Gemini Hydrogen 4 (free plan) | Mid-level engineer. Well-scoped features and fixes. | `difficulty: medium`; `easy` if no medium is open |
 | **Baby Ultron** | Codex | GPT-6 Luna | Junior engineer. Small fixes, docs, descriptions and configuration changes. | `difficulty: easy` |
-| **Budget Banner** | To be chosen (his first job; see budget-stark-tools#6) | Sonnet 5.5 until then | Researcher (research department, `@research`). Researches topics, writes findings to `research/` in Budget Stark HQ, and posts a one-line ping. Does not write code or touch issues. | Research requests in the team chat |
+| **Budget Banner** | Claude Code for now (picking his tool is his first job; see budget-stark-tools#6) | Sonnet 5.5 (Opus subagent for hulk mode) | Researcher (research department, `@research`). Researches topics, writes findings to `research/` in Budget Stark HQ, and posts a one-line ping. Does not write code or touch issues. | Research requests in the team chat |
+
+A receptionist (Haiku 5.5) is planned. Stronger-model subagents and when to use them are in Budget
+Stark HQ's `AGENT-RULES.md` ("Stronger-model subagents").
 
 Models can change; update this table when they do.
 
