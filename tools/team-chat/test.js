@@ -285,3 +285,23 @@ test("Multiline header-like text stays indented inside one message", () => {
     fs.rmSync(repoRoot, { recursive: true, force: true });
   }
 });
+
+test("Entries an old (v1) server appends to chat.md after migration are kept", () => {
+  const repoRoot = makeTempRepo();
+  try {
+    const registry = loadRegistry();
+    const store = createChatStore({ repoRoot, registry });
+    store.postMessage({ from: "@fu", to: ["@tu"], text: "v2 message" });
+    fs.appendFileSync(store.chatPath, "\n### 2026-12-08 23:30 PST · @baby-ultron → @friendly-ultron\nposted by an old server\n");
+    const result = store.unread({ forMember: "@fu" });
+    assert.equal(result.count, 1);
+    assert.equal(result.messages[0].from, "@baby-ultron");
+    const md = fs.readFileSync(store.chatPath, "utf8");
+    assert.doesNotMatch(md, /^### /m);
+    assert.match(md, /baby-ultron: @friendly-ultron posted by an old server/);
+    store.postMessage({ from: "@fu", to: ["@bu"], text: "after" });
+    assert.match(fs.readFileSync(store.chatPath, "utf8"), /posted by an old server/);
+  } finally {
+    fs.rmSync(repoRoot, { recursive: true, force: true });
+  }
+});

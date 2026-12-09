@@ -257,7 +257,11 @@ function createChatStore({ repoRoot, registry, nowFn = () => new Date() }) {
   }
 
   function ensureMigrated() {
-    if (fs.existsSync(jsonlPath) || !fs.existsSync(chatPath)) {
+    if (!fs.existsSync(chatPath)) {
+      return;
+    }
+    if (fs.existsSync(jsonlPath)) {
+      importStrayLegacyEntries();
       return;
     }
     const existingMd = fs.readFileSync(chatPath, "utf8");
@@ -273,6 +277,24 @@ function createChatStore({ repoRoot, registry, nowFn = () => new Date() }) {
     const jsonlContent = legacyEntries.map((e) => JSON.stringify(e)).join("\n") + "\n";
     fs.writeFileSync(jsonlPath, jsonlContent, "utf8");
     fs.writeFileSync(chatPath, renderChatMarkdown(legacyEntries), "utf8");
+  }
+
+  /**
+   * A team-chat server started before v2 still appends old "### ..." entries to chat.md. Move any
+   * such entries into the JSONL (and re-render) so the next render doesn't wipe them.
+   */
+  function importStrayLegacyEntries() {
+    const md = fs.readFileSync(chatPath, "utf8");
+    if (!/^### /m.test(md)) {
+      return;
+    }
+    const stray = parseLegacyChatLog(md.slice(md.search(/^### /m)), registry);
+    if (stray.length === 0) {
+      return;
+    }
+    fs.appendFileSync(jsonlPath, stray.map((e) => JSON.stringify(e)).join("\n") + "\n", "utf8");
+    const all = fs.readFileSync(jsonlPath, "utf8").split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l));
+    fs.writeFileSync(chatPath, renderChatMarkdown(all), "utf8");
   }
 
   function loadMessages() {
