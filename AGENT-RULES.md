@@ -23,7 +23,7 @@ work inside that folder.
 
 | Name | Path | What it is | Read first |
 | --- | --- | --- | --- |
-| repo-budget-stark-tools | `budget-stark-tools/` | Team tooling (team chat), local only | `budget-stark-tools/AGENT-RULES.md` |
+| repo-budget-stark-tools | `budget-stark-tools/` | Team tooling (team chat); private remote `angeloje97/budget-stark-tools`, only Friendly Ultron pushes | `budget-stark-tools/AGENT-RULES.md` |
 
 Add a row (with the `repo-` prefix) for every other repo agents should look at.
 
