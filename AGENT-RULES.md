@@ -9,21 +9,21 @@ in the pointer files, so every agent follows the same set.
 RimWorld 1.7 mod (C#, net10.0) that hosts an MCP server at `http://localhost:7470/mcp` so AI agents can
 read and manage a colony. See `README.md` for layout, building and loading.
 
-## Budget Stark Industries (read at the start of every job)
+## Budget Stark HQ (read at the start of every job)
 
-Team tooling (team chat, etc.) lives in the local repo `budget-stark-tools/` inside this folder. At the
-start of every job: read `budget-stark-tools/AGENT-RULES.md`, then check the team chat (`unread` for
-your handle).
+The team's workspace, Budget Stark HQ, lives at `C:\WorkSpace\AIWorkspace\budget-stark-hq\` (GitHub
+`angeloje97/budget-stark-tools`). It holds the team tooling (team chat, etc.) and the project list.
+Agents normally start in HQ, and HQ sends them here when ArchoLink is the active project.
 
-This pointer is here on purpose: you start in the ArchoLink folder, so you load this repo's
-instruction files. The ones inside `budget-stark-tools/` are only picked up automatically when you
-work inside that folder.
+If you started directly in this folder instead, still do HQ's start-of-job steps: read
+`C:\WorkSpace\AIWorkspace\budget-stark-hq\AGENT-RULES.md` and check the team chat (`unread` for your
+handle).
 
 ### Related repos (read at the start of every job)
 
 | Name | Path | What it is | Read first |
 | --- | --- | --- | --- |
-| repo-budget-stark-tools | `budget-stark-tools/` | Team tooling (team chat); private remote `angeloje97/budget-stark-tools`, only Friendly Ultron pushes | `budget-stark-tools/AGENT-RULES.md` |
+| repo-budget-stark-tools | `C:\WorkSpace\AIWorkspace\budget-stark-hq\` | Budget Stark HQ: team tooling (team chat) and the project list; private remote `angeloje97/budget-stark-tools`, only Friendly Ultron pushes | `C:\WorkSpace\AIWorkspace\budget-stark-hq\AGENT-RULES.md` |
 
 Add a row (with the `repo-` prefix) for every other repo agents should look at.
 

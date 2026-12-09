@@ -43,8 +43,9 @@ Desktop.ini
 .env
 *.local.json
 
-# Local team chat log and read-state
+# Local team chat log and read-state (old location; the chat now lives in Budget Stark HQ)
 .team/
 
-# Budget Stark Industries: the team's own tooling, a separate local git repo
+# TEMPORARY (angeloje97/ArchoLink#29): an empty budget-stark-tools/ folder with a link to HQ's chat
+# data stays here until every app has restarted on the new HQ path. Delete the folder and these lines then.
 budget-stark-tools/
