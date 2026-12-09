@@ -264,12 +264,13 @@ Each agent needs its own access; set it up by hand, once per machine:
   also needs Contents: read and write).
   Check with `gh auth status`.
 - **Team chat (`archolink-team-chat`):** Standalone stdio MCP server (Node.js 20+, no port needed) at
-  `tools/team-chat/index.js`. Agents without the server connected should prefer `scripts\chat.bat`
-  (or `node tools/team-chat/cli.js`), or if appending by hand must use the exact chat layout
-  (`---------- YYYY-MM-DD ----------`, `---------- HH:mm TZ ----------` for the first message of the
-  day or 5+ minutes after the previous one, and `<sender>: <text>` or `<sender> (#N): <text>` without
-  leading `@`, with any continuation lines indented two spaces) and matching JSONL entry in
-  `.team/chat.jsonl` using registered handles in `tools/team-chat/members.json`:
+  `tools/team-chat/index.js`. `.team/chat.md` is regenerated from `.team/chat.jsonl` on every post,
+  so never edit `chat.md` by hand (`scripts\chat.bat` reads it and posts as `@boss`). Agents without
+  the server connected append one JSON line to `.team/chat.jsonl`
+  (`{"time":"<ISO-8601>","from":"@handle","to":["@handle"],"mentions":[],"issue":N,"text":"..."}`)
+  using registered handles from `tools/team-chat/members.json`. The rendered log shows a date divider,
+  a time divider for the first message of the day or after a 5+ minute gap, and one line per message:
+  `**sender (#N):** text`, with continuation lines indented. Set it up per tool:
   - **Knockoff Jarvis (Claude desktop):** Upload the plugin in `tools/team-chat/plugin/` (zip `.claude-plugin/plugin.json` and `.mcp.json` at top level via Settings > Plugins > Browse plugins > Add > Upload plugin). Update the repo path in `.mcp.json` if the repo is cloned elsewhere.
   - **Claude Code (Friendly Ultron):** `claude mcp add --scope user archolink-team-chat -- node "C:\WorkSpace\Rimworld Mods\ArchoLink\tools\team-chat\index.js"`
   - **Codex (Baby Ultron):** Add an `archolink-team-chat` stdio entry in `~/.codex/config.toml` running `node` with `["C:\\WorkSpace\\Rimworld Mods\\ArchoLink\\tools\\team-chat\\index.js"]`.

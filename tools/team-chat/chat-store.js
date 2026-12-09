@@ -186,6 +186,19 @@ function parseLegacyChatLog(content, registry) {
   return entries;
 }
 
+const HARD_BREAK = "  ";
+
+/**
+ * Continuation lines are indented, but markdown still turns a line starting with "#", ">", "-",
+ * "*", "+", "=", "|", a code fence or "1." into a heading, quote, list or rule (or a fake bold
+ * sender), so escape that first character.
+ */
+function escapeLineStart(line) {
+  return line
+    .replace(/^(\s*)([#>*+=|`~-])/, (m, space, mark) => `${space}\\${mark}`)
+    .replace(/^(\s*)(\d+)([.)])/, (m, space, digits, mark) => `${space}${digits}\\${mark}`);
+}
+
 function renderChatMarkdown(entries) {
   if (!entries || entries.length === 0) {
     return "";
@@ -210,17 +223,24 @@ function renderChatMarkdown(entries) {
       lines.push(`---------- ${parts.dateStr} ----------`);
       lines.push("");
       lines.push(`---------- ${parts.timeTz} ----------`);
+      lines.push("");
     } else if (isFiveMinGap) {
       lines.push("");
       lines.push(`---------- ${parts.timeTz} ----------`);
+      lines.push("");
     }
 
+    // In a markdown preview the messages under one divider form one paragraph, so every line ends
+    // with two spaces (a hard line break). The bold name sets each message apart from its
+    // continuation lines.
     const senderName = entry.from.replace(/^@/, "");
     const issueSuffix = entry.issue ? ` (#${entry.issue})` : "";
     const textLines = String(entry.text || "").replace(/\r\n/g, "\n").split("\n");
-    lines.push(`${senderName}${issueSuffix}: ${textLines[0]}`);
+    lines.push(`**${senderName}${issueSuffix}:** ${textLines[0]}${HARD_BREAK}`);
     for (let i = 1; i < textLines.length; i += 1) {
-      lines.push(`  ${textLines[i]}`);
+      // A blank line would end the paragraph and split the message in a preview; chat.jsonl keeps it.
+      if (!textLines[i].trim()) continue;
+      lines.push(`  ${escapeLineStart(textLines[i])}${HARD_BREAK}`);
     }
 
     prevDateStr = parts.dateStr;

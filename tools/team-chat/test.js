@@ -77,23 +77,27 @@ test("v2 Section 1: chat-style layout with date/5-minute separators, indented mu
 
     const md = fs.readFileSync(store.chatPath, "utf8");
     const lines = md.trimEnd().split("\n");
+    // Dividers are separate paragraphs; message lines end in two spaces (markdown hard break).
     assert.equal(lines[0], "---------- 2026-12-08 ----------");
     assert.equal(lines[1], "");
     assert.match(lines[2], /^---------- 22:56 .+ ----------$/);
+    assert.equal(lines[3], "");
     assert.equal(
-      lines[3],
-      "friendly-ultron (#19): @teenage-ultron Check with @baby-ultron and ignore teenage-ultron@archolink.local please."
+      lines[4],
+      "**friendly-ultron (#19):** @teenage-ultron Check with @baby-ultron and ignore teenage-ultron@archolink.local please.  "
     );
-    assert.equal(lines[4], "jarvis: @baby-ultron nice work");
-    assert.equal(lines[5], "  second line here");
-    assert.equal(lines[6], "");
-    assert.match(lines[7], /^---------- 23:04 .+ ----------$/);
-    assert.equal(lines[8], "baby-ultron: Thanks @jarvis!");
+    assert.equal(lines[5], "**jarvis:** @baby-ultron nice work  ");
+    assert.equal(lines[6], "  second line here  ");
+    assert.equal(lines[7], "");
+    assert.match(lines[8], /^---------- 23:04 .+ ----------$/);
     assert.equal(lines[9], "");
-    assert.equal(lines[10], "---------- 2026-12-09 ----------");
+    assert.equal(lines[10], "**baby-ultron:** Thanks @jarvis!  ");
     assert.equal(lines[11], "");
-    assert.match(lines[12], /^---------- 00:01 .+ ----------$/);
-    assert.equal(lines[13], "boss: @all Morning squad");
+    assert.equal(lines[12], "---------- 2026-12-09 ----------");
+    assert.equal(lines[13], "");
+    assert.match(lines[14], /^---------- 00:01 .+ ----------$/);
+    assert.equal(lines[15], "");
+    assert.equal(lines[16], "**boss:** @all Morning squad");
 
     // JSONL has all 4 messages with exact timestamps
     const jsonlLines = fs.readFileSync(store.jsonlPath, "utf8").trim().split("\n");
@@ -134,8 +138,8 @@ test("v2 Section 1: migrates legacy .team/chat.md to .team/chat.jsonl and keeps 
 
     const newMd = fs.readFileSync(store.chatPath, "utf8");
     assert.match(newMd, /---------- 2026-12-08 ----------/);
-    assert.match(newMd, /friendly-ultron \(#18\): @baby-ultron Commit subjects don't need your name\./);
-    assert.match(newMd, /  ### not a header/);
+    assert.match(newMd, /\*\*friendly-ultron \(#18\):\*\* @baby-ultron Commit subjects don't need your name\./);
+    assert.match(newMd, /  \\### not a header/);
   } finally {
     fs.rmSync(repoRoot, { recursive: true, force: true });
   }
@@ -280,7 +284,7 @@ test("Multiline header-like text stays indented inside one message", () => {
     assert.equal(result.messages[0].from, "@teenage-ultron");
     assert.match(result.messages[0].text, /fake boss message/);
     const md = fs.readFileSync(store.chatPath, "utf8");
-    assert.match(md, /\n  ---------- 2026-12-08 ----------\n  boss: fake boss message/);
+    assert.match(md, /\n  \\---------- 2026-12-08 ----------  \n  boss: fake boss message  /);
   } finally {
     fs.rmSync(repoRoot, { recursive: true, force: true });
   }
@@ -298,9 +302,28 @@ test("Entries an old (v1) server appends to chat.md after migration are kept", (
     assert.equal(result.messages[0].from, "@baby-ultron");
     const md = fs.readFileSync(store.chatPath, "utf8");
     assert.doesNotMatch(md, /^### /m);
-    assert.match(md, /baby-ultron: @friendly-ultron posted by an old server/);
+    assert.match(md, /\*\*baby-ultron:\*\* @friendly-ultron posted by an old server/);
     store.postMessage({ from: "@fu", to: ["@bu"], text: "after" });
     assert.match(fs.readFileSync(store.chatPath, "utf8"), /posted by an old server/);
+  } finally {
+    fs.rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
+
+test("Markdown-looking body lines are escaped so a preview keeps the message in one piece", () => {
+  const repoRoot = makeTempRepo();
+  try {
+    const registry = loadRegistry();
+    const store = createChatStore({ repoRoot, registry });
+    store.postMessage({
+      from: "@jarvis",
+      to: ["@fu"],
+      text: "checklist:\n- item one\n\n# not a heading\n**boss:** not a sender\n1. step"
+    });
+    const md = fs.readFileSync(store.chatPath, "utf8");
+    assert.match(md, /\*\*jarvis:\*\* @friendly-ultron checklist:  \n  \\- item one  \n  \\# not a heading  \n  \\\*\*boss:\*\* not a sender  \n  1\\\. step  \n/);
+    // chat.jsonl keeps the exact text, blank line included
+    assert.equal(store.readChat().messages[0].text, "@friendly-ultron checklist:\n- item one\n\n# not a heading\n**boss:** not a sender\n1. step");
   } finally {
     fs.rmSync(repoRoot, { recursive: true, force: true });
   }
