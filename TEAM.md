@@ -3,10 +3,12 @@
 | Name | Who / tool | Model | Role | Picks up |
 | --- | --- | --- | --- | --- |
 | **Boss** (AJ) | Human | — | Product owner and lead. Decides what gets built, playtests, and makes final calls. | — |
-| **Knockoff Jarvis** | Claude (chat app, voice) connected to the running game via ArchoLink | Claude | QA and project manager. Files issues from playtesting, writes test steps, tests `ready for testing` issues in-game, and closes them or comments with what still needs fixing. Does not write mod code. | — |
-| **Friendly Ultron** | Claude Code | Stronger Claude model | Senior engineer. Architecture, risky or cross-cutting changes, reviews. | Any eligible issue: `hard` → `medium` → `easy`; bugs first within each level |
+| **Knockoff Jarvis** | Claude chat app | Opus 5.5 | QA and project manager. Files issues from playtesting, writes test steps, tests `ready for testing` issues in-game, and closes them or comments with what still needs fixing. Does not write mod code. | — |
+| **Friendly Ultron** | Claude Code | Opus 5.5 | Senior engineer. Architecture, risky or cross-cutting changes, reviews. | Any eligible issue: `hard` → `medium` → `easy`; bugs first within each level |
 | **Teenage Ultron** | Google Antigravity | Gemini Hydrogen 4 (free plan) | Mid-level engineer. Well-scoped features and fixes. | `difficulty: medium`; `easy` if no medium is open |
-| **Baby Ultron** | Codex | Lighter model | Junior engineer. Small fixes, docs, descriptions and configuration changes. | `difficulty: easy` |
+| **Baby Ultron** | Codex | GPT-6 Luna | Junior engineer. Small fixes, docs, descriptions and configuration changes. | `difficulty: easy` |
+
+Models can change; update this table when they do.
 
 ## Comment voice
 
