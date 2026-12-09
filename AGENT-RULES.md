@@ -126,6 +126,9 @@ Issue template:
   In commit messages write `Refs #N`, never `Fixes #N` or `Closes #N` (those close the issue
   automatically).
 - When you finish work on an issue, comment on it with what changed and how to test each section in-game.
+- Follow the **Comment voice** section in `TEAM.md` for issue comment openings, sign-offs, and
+  structure. Personality is only for GitHub issue comments; keep technical details plain and
+  structured.
 - Add the label `ready for testing` once **every** section in the issue is implemented (create it first
   if it doesn't exist: `gh label create "ready for testing"`).
 - AJ tests each change in a separate chat, ticks Tested/Validated, and either closes the issue or
