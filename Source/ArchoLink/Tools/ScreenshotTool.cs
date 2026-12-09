@@ -34,7 +34,8 @@ namespace ArchoLink.Tools
                             ["type"] = "integer",
                             ["minimum"] = 320,
                             ["maximum"] = 3840,
-                            ["description"] = $"Optional. Scale the image down to at most this many pixels wide. Default {DefaultMaxWidth}.",
+                            ["description"] = $"Optional. Scale the image down to this many pixels wide, keeping the aspect ratio " +
+                                              $"(never enlarged beyond the game window). Default {DefaultMaxWidth}.",
                         },
                     },
                 },
@@ -77,10 +78,11 @@ namespace ArchoLink.Tools
                     throw new McpToolException("Couldn't read the game window (the capture was blank). " +
                                                "Make sure RimWorld isn't minimized and try again.");
 
-                // Shrink with a simple box filter so text stays readable and the image stays small.
-                int factor = Math.Max(1, (int)Math.Ceiling(srcW / (double)maxWidth));
-                int dstW = srcW / factor, dstH = srcH / factor;
-                Color32[] dst = factor == 1 ? src : Downscale(src, srcW, dstW, dstH, factor);
+                // Shrink to exactly maxWidth (keeping the aspect ratio) with a box filter, so text stays
+                // readable and the image stays small. Never enlarge.
+                int dstW = Math.Min(srcW, maxWidth);
+                int dstH = Math.Max(1, (int)Math.Round(srcH * (dstW / (double)srcW)));
+                Color32[] dst = dstW == srcW ? src : Downscale(src, srcW, srcH, dstW, dstH);
 
                 scaled = new Texture2D(dstW, dstH, TextureFormat.RGBA32, false);
                 scaled.SetPixels32(dst);
@@ -99,24 +101,31 @@ namespace ArchoLink.Tools
             }
         }
 
-        static Color32[] Downscale(Color32[] src, int srcW, int dstW, int dstH, int factor)
+        /// <summary>
+        /// Box-filter downscale to any size: each output pixel is the average of the source pixels its area
+        /// covers. Works for ratios that aren't whole numbers, e.g. 1920 to 1280 wide.
+        /// </summary>
+        static Color32[] Downscale(Color32[] src, int srcW, int srcH, int dstW, int dstH)
         {
             var dst = new Color32[dstW * dstH];
-            int area = factor * factor;
+            double sx = srcW / (double)dstW, sy = srcH / (double)dstH;
             for (int y = 0; y < dstH; y++)
             {
+                int y0 = (int)(y * sy), y1 = Math.Min(srcH, Math.Max(y0 + 1, (int)Math.Ceiling((y + 1) * sy)));
                 for (int x = 0; x < dstW; x++)
                 {
+                    int x0 = (int)(x * sx), x1 = Math.Min(srcW, Math.Max(x0 + 1, (int)Math.Ceiling((x + 1) * sx)));
                     int r = 0, g = 0, b = 0;
-                    for (int dy = 0; dy < factor; dy++)
+                    for (int yy = y0; yy < y1; yy++)
                     {
-                        int row = (y * factor + dy) * srcW + x * factor;
-                        for (int dx = 0; dx < factor; dx++)
+                        int row = yy * srcW;
+                        for (int xx = x0; xx < x1; xx++)
                         {
-                            Color32 c = src[row + dx];
+                            Color32 c = src[row + xx];
                             r += c.r; g += c.g; b += c.b;
                         }
                     }
+                    int area = (y1 - y0) * (x1 - x0);
                     dst[y * dstW + x] = new Color32((byte)(r / area), (byte)(g / area), (byte)(b / area), 255);
                 }
             }
