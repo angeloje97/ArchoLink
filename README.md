@@ -47,7 +47,7 @@ Tools so far:
 | Tool | What it does |
 | --- | --- |
 | `list_colonists` | Colonist names, ids, drafted state, current activity |
-| `get_colonist_info` | One colonist in depth: backstory, traits, skills/passions, mood and thoughts, needs, health, gear, policies |
+| `get_colonist_info` | One colonist in depth: when and how they joined, backstory, traits, skills/passions, mood and thoughts, needs, health, gear, policies |
 | `take_screenshot` | Captures the game window as an image. Always listed, but only captures while **Archotech Vision** is ticked in the mod settings (off by default); otherwise it says it's disabled |
 | `get_work_priorities` | The Work tab: every colonist's priority per work type (optional `colonist` filter) |
 | `set_work_priorities` | Changes one colonist's Work tab priorities. Logged and undoable |

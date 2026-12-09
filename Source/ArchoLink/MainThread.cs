@@ -112,16 +112,26 @@ namespace ArchoLink
     public class ArchoLinkGameComponent : GameComponent
     {
         public Changes.ChangeLog ChangeLog = new Changes.ChangeLog();
+        public Colonists.JoinTracker Joins = new Colonists.JoinTracker();
+
+        /// <summary>The loaded game's component, or null at the main menu.</summary>
+        public static ArchoLinkGameComponent Instance => Current.Game?.GetComponent<ArchoLinkGameComponent>();
 
         public ArchoLinkGameComponent(Game game) { }
 
         public override void GameComponentUpdate() => MainThread.Pump();
 
+        public override void GameComponentTick() => Joins.Tick();
+
         public override void ExposeData()
         {
             Scribe_Deep.Look(ref ChangeLog, "changeLog");
-            if (Scribe.mode == LoadSaveMode.PostLoadInit && ChangeLog == null)
-                ChangeLog = new Changes.ChangeLog();
+            Scribe_Deep.Look(ref Joins, "joins");
+            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            {
+                ChangeLog ??= new Changes.ChangeLog();
+                Joins ??= new Colonists.JoinTracker(); // older saves: backfilled on the first check
+            }
         }
     }
 }

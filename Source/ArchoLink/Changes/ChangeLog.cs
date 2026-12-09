@@ -367,19 +367,7 @@ namespace ArchoLink.Changes
                 records.RemoveRange(0, records.Count - MaxRecords);
         }
 
-        static string GameTimeNow()
-        {
-            try
-            {
-                Map map = Verse.Find.CurrentMap ?? Verse.Find.AnyPlayerHomeMap;
-                Vector2 longLat = map != null ? Verse.Find.WorldGrid.LongLatOf(map.Tile) : Vector2.zero;
-                return GenDate.DateFullStringWithHourAt(Verse.Find.TickManager.TicksAbs, longLat);
-            }
-            catch
-            {
-                return null;
-            }
-        }
+        static string GameTimeNow() => GameDates.Now();
 
         public void ExposeData()
         {

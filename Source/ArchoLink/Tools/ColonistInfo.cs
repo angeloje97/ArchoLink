@@ -23,6 +23,7 @@ namespace ArchoLink.Tools
                 ["ageBiological"] = pawn.ageTracker?.AgeBiologicalYears,
                 ["drafted"] = pawn.Drafted,
                 ["currentActivity"] = PlainText.Activity(pawn),
+                ["joined"] = Joined(pawn),
                 ["backstory"] = Backstory(pawn),
                 ["traits"] = Traits(pawn),
                 ["skills"] = Skills(pawn),
@@ -32,6 +33,15 @@ namespace ArchoLink.Tools
                 ["gear"] = Gear(pawn),
                 ["policies"] = Policies(pawn),
             };
+        }
+
+        /// <summary>When and how they joined (see Colonists/JoinTracker.cs), or null if not known yet.</summary>
+        static JsonNode Joined(Pawn pawn)
+        {
+            var joins = ArchoLinkGameComponent.Instance?.Joins;
+            if (joins == null) return null;
+            if (joins.For(pawn) == null) joins.Check(); // joined in the last few seconds
+            return joins.For(pawn)?.ToJson();
         }
 
         static JsonNode Backstory(Pawn pawn)

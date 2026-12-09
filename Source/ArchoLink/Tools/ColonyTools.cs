@@ -26,7 +26,9 @@ namespace ArchoLink.Tools
             {
                 Name = "get_colonist_info",
                 Description =
-                    "Detailed information about one colonist: backstory, traits, skills with passions, mood with the " +
+                    "Detailed information about one colonist: when and how they joined (joined: date, method such as " +
+                    "\"starting colonist\", \"wanderer joined\", \"recruited prisoner\", \"born in colony\" or \"unknown\", " +
+                    "source letter or quest, and estimated=true when worked out after the fact), backstory, traits, skills with passions, mood with the " +
                     "thoughts behind it and mental break thresholds, needs, health conditions and capacities, gear, " +
                     "and assigned apparel/food/drug policies. Percentages are 0-100.",
                 ReadOnly = true,
