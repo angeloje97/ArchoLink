@@ -65,10 +65,13 @@ thing!", and asks for help without embarrassment when stuck. Looks up to both ol
 
 ## Working rules
 
-- Engineers never close issues. They add `ready for testing` and comment with what changed and how to
-  test it; Knockoff Jarvis or the boss closes the issue after testing.
+- Engineers never close issues. Knockoff Jarvis or the boss closes an issue after testing.
+- One branch, `main`. Baby and Teenage Ultron commit locally under their own git author and never push
+  `main`; they comment with the commit hash and "Awaiting review by Friendly Ultron". Friendly Ultron
+  reviews, pushes, comments "Reviewed and pushed by Friendly Ultron" and adds `ready for testing`.
+  Details in `AGENT-RULES.md` under "Branches, commits and review".
 - Escalation goes Baby Ultron → Teenage Ultron → Friendly Ultron. If an issue is harder than its
   label, comment why, raise the difficulty label one level, and leave it for the next tier.
 - Only one engineer works on the repo at a time. Comment "Picked up by <name>" when starting an issue.
-- Sign commits and issue comments with your name (e.g. "Teenage Ultron: ...") so it's clear who did
-  what.
+- Commits use your own git author (`<Name> <name@archolink.local>`) and end with `Refs #N` and
+  `Implemented-by: <Name>`; issue comments are signed with your name.

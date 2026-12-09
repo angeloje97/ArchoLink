@@ -120,20 +120,77 @@ Issue template:
 - [ ] Reviewed
 ```
 
-### Commits, labels and closing
+### Labels and closing
 
 - **Never close an issue yourself.** Issues are closed after testing, once every section is validated.
-  In commit messages write `Refs #N`, never `Fixes #N` or `Closes #N` (those close the issue
-  automatically).
 - When you finish work on an issue, comment on it with what changed and how to test each section in-game.
 - Follow the **Comment voice** section in `TEAM.md` for issue comment openings, sign-offs, and
   structure. Personality is only for GitHub issue comments; keep technical details plain and
   structured.
-- Add the label `ready for testing` once **every** section in the issue is implemented (create it first
-  if it doesn't exist: `gh label create "ready for testing"`).
+- Only **Friendly Ultron** adds the label `ready for testing`, after review and push, once **every**
+  section in the issue is implemented (create it first if it doesn't exist:
+  `gh label create "ready for testing"`).
 - AJ tests each change in a separate chat, ticks Tested/Validated, and either closes the issue or
   comments with what still needs fixing.
 - If an issue comes back with new comments, remove the `ready for testing` label and address them.
+
+## Branches, commits and review
+
+One long-lived branch, `main`. Friendly Ultron reviews every change and is the only one who pushes to
+it. Git records who wrote each commit (the *author*) separately from who added it to the branch (the
+*committer*), so authorship survives the review.
+
+### Git identities
+
+Every commit is authored by the agent that wrote it, with this fixed identity:
+
+| Agent | Author |
+| --- | --- |
+| Friendly Ultron | `Friendly Ultron <friendly-ultron@archolink.local>` |
+| Teenage Ultron | `Teenage Ultron <teenage-ultron@archolink.local>` |
+| Baby Ultron | `Baby Ultron <baby-ultron@archolink.local>` |
+
+Always pass it on the commit: `git commit --author="Teenage Ultron <teenage-ultron@archolink.local>" ...`
+(works in any tool; you may also set `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` in your tool's config).
+Don't change the repo's `user.name` / `user.email`: the boss's own commits keep his normal identity.
+
+### Commit messages
+
+- Never write `Fixes #N` or `Closes #N` (those close the issue automatically).
+- End every agent commit message with these trailers (a blank line before them):
+
+  ```
+  Refs #N
+  Implemented-by: <Name>
+  ```
+
+### Baby Ultron and Teenage Ultron: commit locally, hand off
+
+1. Commit on `main` locally with your own `--author` and the trailers above. **Do not push `main`.**
+2. Comment on the issue: what changed, the local commit hash(es), how to test, and
+   "Awaiting review by Friendly Ultron".
+3. Don't add `ready for testing`; Friendly Ultron does that after review.
+
+### Friendly Ultron: review and push
+
+1. Find unreviewed work: `git log origin/main..HEAD --format="%h %an: %s"`.
+2. Review each commit. You may amend a commit **only** to add the trailer `Reviewed-by: Friendly Ultron`
+   (amending keeps the original author). Put any fixes in **separate commits under your own author**.
+3. Push to `main`, then comment on the issue "Reviewed and pushed by Friendly Ultron: <commit links>"
+   and add `ready for testing`.
+4. Your own work: authored by you, with the same trailers, pushed directly, same comment and label.
+
+### Proof-of-concept branches
+
+Experiments may go on branches named `poc/<short-name>`. Any agent may push those (with a token that
+allows it). Only Friendly Ultron merges into `main`.
+
+### Seeing who did what
+
+- `git log --format="%h %an (committed by %cn): %s"`: author vs. committer for each commit.
+- `git shortlog -sn`: number of commits per author.
+- `git log --grep="Implemented-by: Teenage Ultron"`: one agent's work.
+- On GitHub each reviewed commit shows "<author> authored and <committer> committed".
 
 ## Agents and issue assignment
 
@@ -152,15 +209,16 @@ else here applies to all agents.
 - Escalation goes Baby Ultron → Teenage Ultron → Friendly Ultron. If an issue is harder than its
   label, comment on it explaining why, bump the difficulty label one level, and leave it for the next
   tier up.
-- Sign commit messages and issue comments with your name (e.g. "Teenage Ultron: ...") so it's clear
-  who did what.
+- Commits carry your name as their git author and an `Implemented-by:` trailer (see "Branches, commits
+  and review"); sign issue comments with your name too.
 
 ## Per-agent setup
 
 Each agent needs its own access; set it up by hand, once per machine:
 
 - **GitHub:** the `gh` CLI, signed in (`gh auth login`, or a fine-grained token for `angeloje97/ArchoLink`
-  with Issues: read and write, Contents: read, plus Pull requests: read and write if it opens PRs).
+  with Issues: read and write and Contents: read; Friendly Ultron, and anyone pushing `poc/` branches,
+  also needs Contents: read and write).
   Check with `gh auth status`.
 - **Claude Code:** reads `CLAUDE.md`. To talk to the running game, add the MCP server once:
   `claude mcp add --transport http --scope user archolink http://localhost:7470/mcp`.
