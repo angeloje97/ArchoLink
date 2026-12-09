@@ -1,6 +1,8 @@
 # ArchoLink: shared agent rules
 
-These rules apply to every AI agent working on this repo (Claude Code, Codex, or any other).
+Read `TEAM.md` to see who is on the team and what each member does.
+
+These rules apply to every AI agent working on this repo (Claude Code, Codex, Antigravity, or any other).
 `CLAUDE.md` and `AGENTS.md` only say who you are and point here. **Edit rules in this file only**, never
 in the pointer files, so every agent follows the same set.
 
@@ -66,16 +68,23 @@ Bugs and feature requests for ArchoLink are tracked in GitHub Issues on `angeloj
 ### Sections and status checklist
 
 - Split every issue into sections, one per distinct fix, behavior, or sub-feature.
-- Give each section this checklist:
+- Choose a checklist for each section based on what it changes:
+  - **Behavior sections** change what the mod or an MCP tool does in-game. Include a **How to test:**
+    line and use this checklist:
   - [ ] Implemented
   - [ ] Tested
   - [ ] Validated
-- Tick **Implemented** when the code for that section is done. Leave **Tested** and **Validated**
-  unchecked: they are ticked during manual in-game testing.
-  - Tested = a manual test has been run in-game.
-  - Validated = the section is confirmed working as expected.
-- Use this format for every new issue you create, and add it to existing open issues (edit the body
-  with `gh issue edit N --body-file ...`) when you next work on them.
+  - **Docs-only sections** change only the README, `AGENT-RULES.md`, `TEAM.md`, `CLAUDE.md`,
+    `AGENTS.md`, `GEMINI.md`, label descriptions, comments, or setup notes. Use this checklist:
+  - [ ] Implemented
+  - [ ] Reviewed
+- Tick **Implemented** when the work for that section is done. For behavior sections, leave **Tested**
+  and **Validated** unchecked until a manual in-game test has been run and the behavior confirmed.
+- For docs-only sections, **Reviewed** means the boss or Knockoff Jarvis read it over. Docs-only work
+  does not need an in-game test.
+- When writing or reformatting an issue, pick the right checklist for each section. Use this format
+  for every new issue and add it to existing open issues (edit the body with `gh issue edit N
+  --body-file ...`) when you next work on them.
 
 Issue template:
 
@@ -83,17 +92,17 @@ Issue template:
 ## Summary
 <short description of the bug or feature>
 
-## Section 1: <name>
+## Section 1: <behavior name>
 <what it should do / expected behavior>
+**How to test:** <manual in-game steps>
 - [ ] Implemented
 - [ ] Tested
 - [ ] Validated
 
-## Section 2: <name>
-<what it should do / expected behavior>
+## Section 2: <docs-only name>
+<what documentation or setup should say/do>
 - [ ] Implemented
-- [ ] Tested
-- [ ] Validated
+- [ ] Reviewed
 ```
 
 ### Commits, labels and closing
@@ -110,19 +119,23 @@ Issue template:
 
 ## Agents and issue assignment
 
-Two AI agents work on ArchoLink. Your identity is set in your own instructions file (`CLAUDE.md` or
-`AGENTS.md`); everything else here applies to both.
+Three AI agents work on ArchoLink. Your identity is set in your own instructions file; everything
+else here applies to all agents.
 
-- **Friendly Ultron** (senior engineer, stronger model) prioritises `difficulty: hard` and
-  `difficulty: medium` issues, and can take anything.
-- **Baby Ultron** (junior engineer, lighter model) picks up `difficulty: easy` issues and may take
-  `difficulty: medium` ones.
-- Bugs come before features for both.
+- **Baby Ultron** (Codex, lighter model) picks up `difficulty: easy` issues.
+- **Teenage Ultron** (Google Antigravity, Gemini Hydrogen 4) picks up `difficulty: medium` issues and
+  may take `easy` issues if no medium issue is open.
+- **Friendly Ultron** (Claude Code, stronger model) prioritises `difficulty: hard` issues and can take
+  anything.
+- Bugs come before features for all agents.
 - Issues with no `difficulty:` label are triaged by the boss (Angelo) first; don't pick them up.
-- When you start an issue, comment "Picked up by [your name]" on it, e.g. "Picked up by Baby Ultron".
-  Skip any issue the other agent has already picked up.
-- If an issue turns out harder than its label, comment on it explaining why, relabel it to the right
-  difficulty, and leave it for Friendly Ultron.
+- Only one engineer works on the repo at a time. When you start an issue, comment "Picked up by
+  [your name]" on it, e.g. "Picked up by Baby Ultron". Skip any issue another agent has picked up.
+- Escalation goes Baby Ultron → Teenage Ultron → Friendly Ultron. If an issue is harder than its
+  label, comment on it explaining why, bump the difficulty label one level, and leave it for the next
+  tier up.
+- Sign commit messages and issue comments with your name (e.g. "Teenage Ultron: ...") so it's clear
+  who did what.
 
 ## Per-agent setup
 
@@ -135,3 +148,8 @@ Each agent needs its own access; set it up by hand, once per machine:
   `claude mcp add --transport http --scope user archolink http://localhost:7470/mcp`.
 - **Codex:** reads `AGENTS.md`. To talk to the running game, add the same URL as a streamable HTTP MCP
   server in its config (`~/.codex/config.toml`).
+- **Google Antigravity:** reads both `AGENTS.md` and `GEMINI.md`. `GEMINI.md` sets Teenage Ultron's
+  identity and overrides the conditional identity in `AGENTS.md`. Sign in to GitHub with `gh auth login`
+  in Antigravity's terminal or use its GitHub integration. Keep medium issues well-scoped to fit the
+  free plan; if work stalls, hand the issue back with a comment. Antigravity setup is documented here;
+  don't automate it.
