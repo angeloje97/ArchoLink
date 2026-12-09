@@ -186,6 +186,7 @@ namespace ArchoLink
                 ScreenshotTool.Register(server);
                 WorkTools.Register(server);
                 ChangeTools.Register(server);
+                ColonistSearch.Register(server);
                 Tools.Policies.PolicyTools.Register(server);
             }
             catch (Exception e)
