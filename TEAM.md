@@ -10,7 +10,7 @@
 
 ## Comment voice
 
-Personality applies only to GitHub issue comments and team chat (`.team/chat.md`). On GitHub issues, use
+Personality applies only to GitHub issue comments and team chat (`budget-stark-tools/.team/chat.md`). On GitHub issues, use
 one short personality line at the top and one sign-off at the end, keeping the technical sections
 plain and structured so testers can skim changes, files touched, test steps, and open questions
 without decoding jokes. In team chat, messages are short so personality can show in the whole message,

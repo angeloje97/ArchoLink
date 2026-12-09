@@ -1,5 +1,0 @@
-{
-  "name": "archolink-team-chat",
-  "version": "0.1.0",
-  "description": "Local stdio MCP server for ArchoLink team chat (.team/chat.md)."
-}

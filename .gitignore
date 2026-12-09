@@ -45,3 +45,6 @@ Desktop.ini
 
 # Local team chat log and read-state
 .team/
+
+# Budget Stark Industries: the team's own tooling, a separate local git repo
+budget-stark-tools/
