@@ -65,15 +65,19 @@ thing!", and asks for help without embarrassment when stuck. Looks up to both ol
 
 ## Working rules
 
-- Engineers never close issues. Knockoff Jarvis or the boss closes an issue after testing.
-- Each issue has at most one status label: `in progress` → `ready for review` → `ready for testing`.
-  A failed review or test gets `needs work`; waiting issues get `blocked` plus a note explaining why.
+- Engineers never close issues. Knockoff Jarvis or the boss closes an issue after each section's
+  applicable checklist is complete.
+- Each issue has at most one status label: `in progress` → `awaiting code review` →
+  `ready for testing`. Docs/content-only changes go to `ready for review` after Friendly Ultron pushes
+  them for the boss and Knockoff Jarvis to review. A failed review or test gets `needs work`; waiting
+  issues get `blocked` plus a note explaining why.
 - Add `in progress` when picking up an issue (remove `needs work` if present). Skip issues labeled
-  `in progress`, `ready for review`, `ready for testing`, or `blocked`. A `needs work` issue returns
-  to its original implementer first.
+  `in progress`, `awaiting code review`, `ready for review`, `ready for testing`, or `blocked`. A
+  `needs work` issue returns to its original implementer first.
 - One branch, `main`. Baby and Teenage Ultron commit locally under their own git author and never push
   `main`; they comment with the commit hash and "Awaiting review by Friendly Ultron". Friendly Ultron
-  reviews, pushes, comments "Reviewed and pushed by Friendly Ultron" and adds `ready for testing`.
+  reviews and pushes, then sets `ready for testing` for behavior changes or `ready for review` for
+  docs/content-only changes.
   Details in `AGENT-RULES.md` under "Branches, commits and review".
 - Escalation goes Baby Ultron → Teenage Ultron → Friendly Ultron. If an issue is harder than its
   label, comment why, raise the difficulty label one level, and leave it for the next tier.
