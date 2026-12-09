@@ -2,6 +2,16 @@
 
 A RimWorld 1.7 mod that will host an MCP server so AI agents can manage the work tab, schedules, and policies.
 
+## Connecting any AI app
+
+The easiest way: open **Options > Mod settings > ArchoLink**, press **Copy setup prompt**, and paste it
+into the AI app you use (Claude, ChatGPT, Codex or any app that can use a local MCP server). The prompt
+has the live server address and walks the AI through connecting, step by step, without it needing to
+poke around your PC. The settings page also shows whether the server is running and which apps have
+connected; opening `http://localhost:7470/health` in a browser should show `"status": "ok"`.
+
+Tip: use your AI app's live voice mode while you play, so you can talk to it without leaving the game.
+
 ## Connecting Claude Code
 
 When RimWorld starts with ArchoLink enabled, the mod runs an MCP server at

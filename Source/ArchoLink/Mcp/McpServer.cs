@@ -102,9 +102,26 @@ namespace ArchoLink.Mcp
         // The tool names clients were last told about, to notice when the list changes.
         string lastToolSignature;
 
+        public const string Version = "0.1.0";
+
         public int Port { get; }
         public string Url => $"http://localhost:{Port}/mcp";
+        public string HealthUrl => $"http://localhost:{Port}/health";
         public string Instructions { get; set; }
+
+        /// <summary>
+        /// Optional extra fields for GET /health, e.g. whether a colony is loaded. Called on a background
+        /// thread, so it must only read simple values.
+        /// </summary>
+        public Func<JsonObject> HealthInfo { get; set; }
+
+        /// <summary>Apps that connected since the game started (their name from initialize), with when they last did.</summary>
+        public IReadOnlyDictionary<string, DateTime> Clients => clients;
+        readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> clients =
+            new System.Collections.Concurrent.ConcurrentDictionary<string, DateTime>();
+
+        /// <summary>When the last MCP request arrived (UTC), or null if none yet.</summary>
+        public DateTime? LastRequestUtc { get; private set; }
 
         public McpServer(int port, Action<string> logWarning)
         {
@@ -235,7 +252,23 @@ namespace ArchoLink.Mcp
             {
                 // Block web pages from talking to the server (DNS rebinding protection, required by the MCP spec).
                 if (!IsLocalOrigin(request.Headers["Origin"])) { SendStatus(response, 403); return; }
-                if (request.Url.AbsolutePath.TrimEnd('/') != "/mcp") { SendStatus(response, 404); return; }
+                string path = request.Url.AbsolutePath.TrimEnd('/');
+
+                // A simple "is it running?" check a player can open in a browser (and / so it doesn't look broken).
+                if ((path == "/health" || path == "") && (request.HttpMethod == "GET" || request.HttpMethod == "HEAD"))
+                {
+                    var health = new JsonObject { ["status"] = "ok", ["server"] = "ArchoLink", ["version"] = Version, ["mcpUrl"] = Url };
+                    try
+                    {
+                        if (HealthInfo?.Invoke() is JsonObject extra)
+                            foreach (var pair in extra) health[pair.Key] = pair.Value?.DeepClone();
+                    }
+                    catch { /* health must always answer */ }
+                    SendJson(response, health, Pretty);
+                    return;
+                }
+
+                if (path != "/mcp") { SendStatus(response, 404); return; }
 
                 string sessionId = request.Headers[SessionHeader];
 
@@ -261,6 +294,7 @@ namespace ArchoLink.Mcp
                 // Notifications (no "id") and replies to server requests (no "method") need no answer.
                 if (!obj.ContainsKey("id") || !obj.ContainsKey("method")) { SendStatus(response, 202); return; }
 
+                LastRequestUtc = DateTime.UtcNow;
                 JsonNode id = obj["id"]?.DeepClone();
                 string method = obj["method"]?.GetValue<string>();
 
@@ -286,13 +320,15 @@ namespace ArchoLink.Mcp
                 case "initialize":
                 {
                     string requested = parameters?["protocolVersion"]?.GetValue<string>();
+                    string client = parameters?["clientInfo"]?["name"]?.GetValue<string>();
+                    clients[string.IsNullOrWhiteSpace(client) ? "unknown app" : client] = DateTime.UtcNow;
                     string version = Array.IndexOf(SupportedProtocolVersions, requested) >= 0 ? requested : SupportedProtocolVersions[0];
                     var result = new JsonObject
                     {
                         ["protocolVersion"] = version,
                         // listChanged: we send notifications/tools/list_changed over the GET event stream.
                         ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = true } },
-                        ["serverInfo"] = new JsonObject { ["name"] = "archolink", ["version"] = "0.1.0" },
+                        ["serverInfo"] = new JsonObject { ["name"] = "archolink", ["version"] = Version },
                     };
                     if (!string.IsNullOrEmpty(Instructions)) result["instructions"] = Instructions;
                     return Result(id, result);
@@ -472,9 +508,9 @@ namespace ArchoLink.Mcp
             return uri.IsLoopback;
         }
 
-        static void SendJson(HttpListenerResponse response, JsonObject body)
+        static void SendJson(HttpListenerResponse response, JsonObject body, JsonSerializerOptions options = null)
         {
-            byte[] bytes = Encoding.UTF8.GetBytes(body.ToJsonString(Compact));
+            byte[] bytes = Encoding.UTF8.GetBytes(body.ToJsonString(options ?? Compact));
             response.StatusCode = 200;
             response.ContentType = "application/json";
             response.ContentLength64 = bytes.Length;

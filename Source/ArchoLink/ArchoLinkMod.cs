@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using ArchoLink.Mcp;
 using ArchoLink.Tools;
 using UnityEngine;
@@ -41,10 +42,19 @@ namespace ArchoLink
             Text.Font = GameFont.Medium;
             list.Label("MCP server");
             Text.Font = GameFont.Small;
-            if (ArchoLinkStartup.Server != null)
-                list.Label($"Running at {ArchoLinkStartup.Server.Url}");
+            McpServer server = ArchoLinkStartup.Server;
+            if (server != null)
+            {
+                list.Label($"Running at {server.Url} (port {server.Port})");
+                list.Label(ConnectedAppsText(server));
+                GUI.color = Color.gray;
+                list.Label($"Optional check: open {server.HealthUrl} in a web browser. It should show \"status\": \"ok\".");
+                GUI.color = Color.white;
+            }
             else
+            {
                 list.Label($"Not running: {ArchoLinkStartup.StartError ?? "starting..."}");
+            }
 
             list.Gap();
             list.TextFieldNumericLabeled("Port", ref Settings.port, ref portBuffer, 1024, 65535);
@@ -72,6 +82,24 @@ namespace ArchoLink
                 list.Label("Every change an AI assistant makes is recorded with the colony's save. Load a colony to see its change log.");
             }
 
+            // Any AI app: a prompt the player pastes into their AI, which walks them through the setup (#12).
+            list.GapLine();
+            Text.Font = GameFont.Medium;
+            list.Label("Connect any AI app");
+            Text.Font = GameFont.Small;
+            list.Label("Copy this prompt and paste it into the AI app you use (Claude, ChatGPT, Codex or any app that can use " +
+                       "a local MCP server). It tells the AI how to connect to ArchoLink and walks you through it step by step.");
+            int promptPort = server?.Port ?? Settings.port;
+            if (list.ButtonText("Copy setup prompt"))
+            {
+                GUIUtility.systemCopyBuffer = Connect.SetupPrompt.Build(promptPort);
+                Messages.Message("Setup prompt copied. Paste it into your AI app.", MessageTypeDefOf.NeutralEvent, historical: false);
+            }
+            list.Label("Tip: use your AI app's live voice conversation mode while you play, so you can talk to it " +
+                       "without leaving the game. Text chat works too, but you'll be switching windows each time.");
+            if (server != null && Settings.port != server.Port)
+                list.Label($"The prompt uses port {server.Port}, the one running now. Copy it again after restarting with the new port.");
+
             // Per-app connect tutorials (collapsible; see Connect/ConnectGuides.cs to add an app)
             list.GapLine();
             Text.Font = GameFont.Medium;
@@ -85,6 +113,24 @@ namespace ArchoLink
             list.End();
             Widgets.EndScrollView();
         }
+
+        /// <summary>"Connected apps: Claude Code (5 min ago)", from the server's record of initialize calls.</summary>
+        static string ConnectedAppsText(McpServer server)
+        {
+            if (server.Clients.Count == 0)
+                return "No AI app has connected since RimWorld started.";
+            var now = DateTime.UtcNow;
+            string apps = string.Join(", ", server.Clients
+                .OrderByDescending(c => c.Value)
+                .Select(c => $"{c.Key} ({Ago(now - c.Value)})"));
+            string last = server.LastRequestUtc.HasValue ? $" Last request {Ago(now - server.LastRequestUtc.Value)}." : "";
+            return $"Apps connected since RimWorld started: {apps}.{last}";
+        }
+
+        static string Ago(TimeSpan t) =>
+            t.TotalSeconds < 60 ? "just now" :
+            t.TotalMinutes < 60 ? $"{(int)t.TotalMinutes} min ago" :
+            $"{(int)t.TotalHours} h ago";
 
         public static string ConnectCommand(int port) =>
             $"claude mcp add --transport http --scope user archolink http://localhost:{port}/mcp";
@@ -127,6 +173,10 @@ namespace ArchoLink
             {
                 server = new McpServer(port, message => Log.Warning(message))
                 {
+                    HealthInfo = () => new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["colonyLoaded"] = Current.ProgramState == ProgramState.Playing,
+                    },
                     Instructions = "ArchoLink connects you to a running RimWorld game. " +
                                    "Call list_colonists first to get colonist names and ids. " +
                                    "Every change a tool makes is logged and can be reverted with undo (and re-applied with redo); " +
