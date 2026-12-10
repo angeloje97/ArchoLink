@@ -45,7 +45,3 @@ Desktop.ini
 
 # Local team chat log and read-state (old location; the chat now lives in Budget Stark HQ)
 .team/
-
-# TEMPORARY (angeloje97/ArchoLink#29): an empty budget-stark-tools/ folder with a link to HQ's chat
-# data stays here until every app has restarted on the new HQ path. Delete the folder and these lines then.
-budget-stark-tools/

@@ -175,8 +175,12 @@ RimWorld only sees mods inside its own `Mods` folder. Link this repo there once 
 admin-free PowerShell; a junction needs no special rights):
 
 ```powershell
-cmd /c mklink /J "B:\Steam\steamapps\common\RimWorld\Mods\ArchoLink" "C:\WorkSpace\Rimworld Mods\ArchoLink"
+cmd /c mklink /J "B:\Steam\steamapps\common\RimWorld\Mods\ArchoLink" "C:\WorkSpace\AIWorkspace\budget-stark-hq\projects\rimworld-mods\ArchoLink"
 ```
+
+If the repo folder moves, remove the old link first (`cmd /c rmdir "B:\Steam\steamapps\common\RimWorld\Mods\ArchoLink"`
+deletes only the link, not the files) and run the command again with the new folder. Budget Stark
+HQ's `paths.md` lists where the repo lives now.
 
 Then start RimWorld, open **Mods**, enable **ArchoLink**, and restart when asked. With
 Development mode on (Options), open the debug log and look for `[ArchoLink] MCP server listening at http://localhost:7470/mcp`.

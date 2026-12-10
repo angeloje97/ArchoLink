@@ -11,19 +11,22 @@ read and manage a colony. See `README.md` for layout, building and loading.
 
 ## Budget Stark HQ (read at the start of every job)
 
-The team's workspace, Budget Stark HQ, lives at `C:\WorkSpace\AIWorkspace\budget-stark-hq\` (GitHub
-`angeloje97/budget-stark-tools`). It holds the team tooling (team chat, etc.) and the project list.
-Agents normally start in HQ, and HQ sends them here when ArchoLink is the active project.
+The team's workspace, Budget Stark HQ, lives at `C:\WorkSpace\AIWorkspace\budget-stark-hq\`. Its tools
+repo (GitHub `angeloje97/budget-stark-tools`) is `C:\WorkSpace\AIWorkspace\budget-stark-hq\budget-stark-tools\`
+and holds the team tooling (team chat, etc.), the project list and `paths.md`, the one list of where
+every folder lives. This repo is one of HQ's projects, at
+`C:\WorkSpace\AIWorkspace\budget-stark-hq\projects\rimworld-mods\ArchoLink\`. Agents normally start in HQ,
+and HQ sends them here when ArchoLink is the active project.
 
 If you started directly in this folder instead, still do HQ's start-of-job steps: read
-`C:\WorkSpace\AIWorkspace\budget-stark-hq\AGENT-RULES.md` and check the team chat (`unread` for your
-handle).
+`C:\WorkSpace\AIWorkspace\budget-stark-hq\budget-stark-tools\AGENT-RULES.md` and check the team chat
+(`unread` for your handle).
 
 ### Related repos (read at the start of every job)
 
 | Name | Path | What it is | Read first |
 | --- | --- | --- | --- |
-| repo-budget-stark-tools | `C:\WorkSpace\AIWorkspace\budget-stark-hq\` | Budget Stark HQ: team tooling (team chat) and the project list; private remote `angeloje97/budget-stark-tools`, only Friendly Ultron pushes | `C:\WorkSpace\AIWorkspace\budget-stark-hq\AGENT-RULES.md` |
+| repo-budget-stark-tools | `C:\WorkSpace\AIWorkspace\budget-stark-hq\budget-stark-tools\` | Budget Stark HQ: team tooling (team chat), the project list and `paths.md`; private remote `angeloje97/budget-stark-tools`, only Friendly Ultron pushes | `C:\WorkSpace\AIWorkspace\budget-stark-hq\budget-stark-tools\AGENT-RULES.md` |
 
 Add a row (with the `repo-` prefix) for every other repo agents should look at.
 
