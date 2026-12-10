@@ -122,8 +122,13 @@ Bugs and feature requests for ArchoLink are tracked in GitHub Issues on `angeloj
     `AGENTS.md`, `GEMINI.md`, label descriptions, comments, or setup notes. Use this checklist:
   - [ ] Implemented
   - [ ] Reviewed
-- Tick **Implemented** when the work for that section is done. For behavior sections, leave **Tested**
-  and **Validated** unchecked until a manual in-game test has been run and the behavior confirmed.
+- **Tick Implemented yourself, every time.** When you finish a section, edit the issue body
+  (`gh issue edit N --body-file <file>`) and tick that section's **Implemented** box *before* you
+  hand off or add `ready for testing` / `ready for review`. Baby and Teenage Ultron tick it when they
+  hand off for review; Friendly Ultron checks it's ticked before adding the status label. An issue
+  in `ready for testing` or `ready for review` with an empty Implemented box is a mistake.
+- **Never tick Tested, Validated or Reviewed.** Those belong to the boss and Knockoff Jarvis in QA.
+  For behavior sections they stay unchecked until a manual in-game test has confirmed the behavior.
 - For docs-only sections, **Reviewed** means the boss or Knockoff Jarvis read it over. Docs-only work
   does not need an in-game test.
 - When a section has to be tested by a specific agent, include the bold heading
@@ -249,7 +254,8 @@ Don't change the repo's `user.name` / `user.email`: the boss's own commits keep 
    You don't need the ArchoLink work claim in your worktree; set your status to `working` with the issue.
 2. Comment on the issue: what changed, your branch and commit hash(es), how to test, and
    "Awaiting review by Friendly Ultron". Post the issue number and hash in the team chat.
-3. Swap `in progress` for `awaiting code review`. Don't add `ready for testing` or `ready for review`;
+3. Tick **Implemented** for each section you finished (see "Sections and status checklist"), then swap
+   `in progress` for `awaiting code review`. Don't add `ready for testing` or `ready for review`;
    Friendly Ultron does that after review.
 
 ### Friendly Ultron: review and push
@@ -263,7 +269,7 @@ Don't change the repo's `user.name` / `user.email`: the boss's own commits keep 
 3. Rebuild the DLL from `main`, push `main`, run HQ's `scripts\worktrees.bat refresh` to bring every
    worktree up to the new `main`, release the claim, then comment on the issue "Reviewed and pushed by Friendly Ultron: <commit links>"
    and swap the status label to `ready for testing` (behavior changes) or `ready for review`
-   (docs/content only). A rejected hand-off gets `needs work` instead, with a comment on what to fix.
+   (docs/content only). First make sure each finished section's **Implemented** box is ticked. A rejected hand-off gets `needs work` instead, with a comment on what to fix.
 4. Your own work: authored by you, with the same trailers, pushed directly, same comment and status label.
 
 ### Proof-of-concept branches
