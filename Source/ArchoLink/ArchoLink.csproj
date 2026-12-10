@@ -10,6 +10,8 @@
 
     <!-- Where your RimWorld install lives. Override with: dotnet build -p:RimWorldDir="D:\path\to\RimWorld" -->
     <RimWorldDir Condition="'$(RimWorldDir)' == ''">B:\Steam\steamapps\common\RimWorld</RimWorldDir>
+    <!-- The Harmony mod (Steam Workshop 2009463077), which ArchoLink depends on. Override with -p:HarmonyDir=... -->
+    <HarmonyDir Condition="'$(HarmonyDir)' == ''">B:\Steam\steamapps\workshop\content\294100\2009463077\1.7\Assemblies</HarmonyDir>
 
     <!-- Build straight into the mod's 1.7/Assemblies folder, which is where RimWorld looks for DLLs. -->
     <OutputPath>..\..\1.7\Assemblies\</OutputPath>
@@ -23,6 +25,10 @@
   <ItemGroup>
     <Reference Include="Assembly-CSharp">
       <HintPath>$(RimWorldDir)\Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(HarmonyDir)\0Harmony.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityStubs">

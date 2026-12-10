@@ -114,6 +114,7 @@ Tools so far:
 | `get_change_log` | The colony's history of changes, newest first, with each action's individual changes |
 | `list_policies` | Apparel, food, drug and reading policies with ids, the default, and how many colonists follow each |
 | `get_policy` | One policy: allowed and forbidden items, special filters, followers; apparel hit point/quality limits; drug settings per drug; reading book effects |
+| `get_player_context` | What the player is looking at, so "should I sell this?" resolves to the right thing. First match wins: the trade row under the mouse (or else the rows set to buy or sell), an open info card, the selection, then what the mouse was last over on the map or world map. Items come with quality, condition, stack size, market value and, in a trade, the trader's buy and sell prices; `source` says which one matched. For advice only: the description tells the AI never to trade unless asked. With nothing to point at, it suggests `take_screenshot` when Archotech Vision is on |
 | `get_recent_events` | Recent major events (threats, game conditions, colonists downed or killed), with `since_id`, `types` and `limit` filters. See "Major-event feed" |
 | `find_policies_by_items` | Policies that allow all the given items, and those that forbid all of them |
 | `list_colonists_by_policy` | Colonists following one policy |
@@ -183,7 +184,9 @@ when 1.8 comes out you can add a `1.8/Assemblies/` next to it.
 
 ## Building
 
-RimWorld 1.7 runs on .NET 10, so you need the .NET 10 SDK:
+RimWorld 1.7 runs on .NET 10, so you need the .NET 10 SDK. The build also compiles against the
+Harmony mod's `0Harmony.dll` (`HarmonyDir` in the csproj, default the Workshop copy; override with
+`-p:HarmonyDir=...`), which is never copied into the mod:
 
 ```powershell
 winget install Microsoft.DotNet.SDK.10
@@ -228,6 +231,10 @@ cmd /c mklink /J "B:\Steam\steamapps\common\RimWorld\Mods\ArchoLink" "C:\WorkSpa
 If the repo folder moves, remove the old link first (`cmd /c rmdir "B:\Steam\steamapps\common\RimWorld\Mods\ArchoLink"`
 deletes only the link, not the files) and run the command again with the new folder. Budget Stark
 HQ's `paths.md` lists where the repo lives now.
+
+ArchoLink needs the **Harmony** mod (Steam Workshop 2009463077; most mod lists have it already) loaded
+before it; the game's mod list warns if it's missing. ArchoLink uses it only to note which trade row
+the mouse is over, for `get_player_context`.
 
 Then start RimWorld, open **Mods**, enable **ArchoLink**, and restart when asked. With
 Development mode on (Options), open the debug log and look for `[ArchoLink] MCP server listening at http://localhost:7470/mcp`.

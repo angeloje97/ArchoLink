@@ -33,6 +33,8 @@ namespace ArchoLink
             Settings = GetSettings<ArchoLinkSettings>();
             Instance = this;
             _ = Connect.ConnectionKey.Current; // creates and saves the key on first run
+            // Harmony hooks (read-only): which trade row the mouse is over, for get_player_context.
+            Tools.TradeHoverPatch.Apply(new HarmonyLib.Harmony("Angelo.ArchoLink"));
         }
 
         public override string SettingsCategory() => "ArchoLink";
@@ -292,6 +294,7 @@ namespace ArchoLink
                 ChangeTools.Register(server);
                 ColonistSearch.Register(server);
                 NotifyTool.Register(server);
+                PlayerContextTool.Register(server);
                 Events.EventFeed.Register(server);
                 Tools.Policies.PolicyTools.Register(server);
             }
