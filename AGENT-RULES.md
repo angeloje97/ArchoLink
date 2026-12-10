@@ -1,9 +1,10 @@
 # ArchoLink: shared agent rules
 
-Read `TEAM.md` to see who is on the team and what each member does.
+Who is on the team and what each member does: Budget Stark HQ's `TEAM.md` (`C:\WorkSpace\AIWorkspace\budget-stark-hq\budget-stark-tools\TEAM.md`).
 
 These rules apply to every AI agent working on this repo (Claude Code, Codex, Antigravity, or any other).
-`CLAUDE.md` and `AGENTS.md` only say who you are and point here. **Edit rules in this file only**, never
+`CLAUDE.md`, `AGENTS.md` and `GEMINI.md` only point here; your identity comes from your own room in
+Budget Stark housing. **Edit rules in this file only**, never
 in the pointer files, so every agent follows the same set.
 
 RimWorld 1.7 mod (C#, net10.0) that hosts an MCP server at `http://localhost:7470/mcp` so AI agents can
@@ -183,7 +184,7 @@ An issue has at most one status label at a time:
 - Engineers never close issues. The boss or Knockoff Jarvis closes them after every section's
   applicable checklist is complete.
 - When you finish work on an issue, comment on it with what changed and how to review or test each
-  section. Follow the **Comment voice** section in `TEAM.md`; personality is only for issue comments,
+  section. Follow **Comment voice** in HQ's `TEAM.md` (test section: "How to test in-game"); personality is only for issue comments,
   while technical details stay plain and structured.
 - AJ tests each change in a separate chat and updates the applicable checklist. After a failed test,
   the issue gets `needs work` with a comment describing the problem.
@@ -251,16 +252,22 @@ allows it). Only Friendly Ultron merges into `main`.
 
 ## Agents and issue assignment
 
-Three AI agents work on ArchoLink. Your identity is set in your own instructions file; everything
-else here applies to all agents.
+Who is on the team and who picks up which `difficulty:` level is in Budget Stark HQ's `TEAM.md`
+(`C:\WorkSpace\AIWorkspace\budget-stark-hq\budget-stark-tools\TEAM.md`), the one roster for every project. Your identity, voice and memory are
+in your own room in `C:\WorkSpace\AIWorkspace\budget-stark-hq\housing\`. The roles working on ArchoLink are listed under
+`roles` in HQ's `projects.json`.
 
-- **Baby Ultron** (Codex, GPT-6 Luna) picks up `difficulty: easy` issues, bugs before features.
-- **Teenage Ultron** (Google Antigravity, Gemini Hydrogen 4) picks up `difficulty: medium` issues and
-  may take `easy` issues if no medium issue is open, bugs before features within the eligible level.
-- **Friendly Ultron** (Claude Code, Opus 5.5) can pick up any eligible issue at any difficulty
-  without waiting for Baby or Teenage Ultron. Pick `difficulty: hard` first, then `medium`, then
-  `easy`; within each level, bugs come before features.
-- Issues with no `difficulty:` label are triaged by the boss (Angelo) first; don't pick them up.
+ArchoLink's mapping from kind of work to difficulty (so you know which role it goes to):
+
+| Kind of ArchoLink work | Usual label | Picked up by |
+| --- | --- | --- |
+| Docs, tool descriptions, config, one-file fixes with a clear cause | `difficulty: easy` | Baby Ultron (Friendly Ultron may too) |
+| A new MCP tool or a contained change to one area of the mod's C# | `difficulty: medium` | Teenage Ultron (Friendly Ultron may too) |
+| Bugs that cross the game thread and the MCP server, save safety, undo/redo, security, anything cross-cutting | `difficulty: hard` | Friendly Ultron |
+
+The label on the issue wins; the table is a guide for triage and escalation. Issues with no
+`difficulty:` label are triaged by the boss (Angelo) first; don't pick them up.
+
 - Only one engineer works on the repo at a time. When you start an issue, comment "Picked up by
   [your name]" on it, e.g. "Picked up by Baby Ultron". Skip any issue another agent has picked up.
 - Escalation goes Baby Ultron → Teenage Ultron → Friendly Ultron. If an issue is harder than its
@@ -281,8 +288,8 @@ Each agent needs its own access; set it up by hand, once per machine:
   `claude mcp add --transport http --scope user archolink http://localhost:7470/mcp`.
 - **Codex:** reads `AGENTS.md`. To talk to the running game, add the same URL as a streamable HTTP MCP
   server in its config (`~/.codex/config.toml`).
-- **Google Antigravity:** reads both `AGENTS.md` and `GEMINI.md`. `GEMINI.md` sets Teenage Ultron's
-  identity and overrides the conditional identity in `AGENTS.md`. Sign in to GitHub with `gh auth login`
+- **Google Antigravity:** reads both `AGENTS.md` and `GEMINI.md`. Teenage Ultron's identity comes
+  from his room (`housing\teenage-ultron\GEMINI.md`), not from this repo. Sign in to GitHub with `gh auth login`
   in Antigravity's terminal or use its GitHub integration. Keep medium issues well-scoped to fit the
   free plan; if work stalls, hand the issue back with a comment. Antigravity setup is documented here;
   don't automate it.
