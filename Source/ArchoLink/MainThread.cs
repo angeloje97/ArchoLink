@@ -113,6 +113,8 @@ namespace ArchoLink
     {
         public Changes.ChangeLog ChangeLog = new Changes.ChangeLog();
         public Colonists.JoinTracker Joins = new Colonists.JoinTracker();
+        /// <summary>The major-event feed's detector (issue #32). Not saved: it takes stock again after a load.</summary>
+        public Events.EventDetector Events = new Events.EventDetector();
 
         /// <summary>The loaded game's component, or null at the main menu.</summary>
         public static ArchoLinkGameComponent Instance => Current.Game?.GetComponent<ArchoLinkGameComponent>();
@@ -121,7 +123,11 @@ namespace ArchoLink
 
         public override void GameComponentUpdate() => MainThread.Pump();
 
-        public override void GameComponentTick() => Joins.Tick();
+        public override void GameComponentTick()
+        {
+            Joins.Tick();
+            Events.Tick();
+        }
 
         public override void ExposeData()
         {

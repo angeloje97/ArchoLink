@@ -61,6 +61,29 @@ The plugin also covers the Code tab, so don't add both the plugin and the `claud
 The settings page shows these steps as collapsible per-app sections. To add another app, add an entry
 to `ConnectGuides.All` in `Source/ArchoLink/Connect/ConnectGuides.cs`.
 
+### Major-event feed
+
+With **Tell AI apps about major events** ticked in the mod settings (on by default), ArchoLink notices
+major events and pushes each one to every connected client over the event stream (`GET /mcp`) as a
+JSON-RPC notification:
+
+```json
+{"jsonrpc":"2.0","method":"notifications/archolink/event","params":{
+  "id":1765400000000001,"type":"threat","severity":"major","summary":"Raid","detail":"<letter text>",
+  "gameDate":"5th of Jugust, 5501, 14h","time":"2026-12-10T21:30:00.0000000Z","map":"Colony"}}
+```
+
+- `type`: `threat` (raid and other threat letters; `major` for big threats, `minor` for small ones),
+  `condition_started` / `condition_ended` (solar flare, toxic fallout, eclipse...; `detail` is the def name),
+  `colonist_downed`, `colonist_killed` (with `pawns: [{id, name}]`).
+- Detection polls game state about once a second of game time and never patches or changes the game.
+  Loading a save doesn't replay old events.
+- Clients that ignore the notification keep working as before. A client that was disconnected catches
+  up with `get_recent_events(since_id)`: the last 100 events of this RimWorld session are kept in memory
+  (`eventHistorySize` in the mod settings file), never in the save. Ids keep increasing across restarts.
+- Waking an assistant when an event arrives is not part of the mod: that's the event-triggered runner in
+  angeloje97/budget-stark-tools#35.
+
 ### When the tool list changes
 
 The server tells connected clients when its tool list changes, using MCP's
@@ -91,6 +114,7 @@ Tools so far:
 | `get_change_log` | The colony's history of changes, newest first, with each action's individual changes |
 | `list_policies` | Apparel, food, drug and reading policies with ids, the default, and how many colonists follow each |
 | `get_policy` | One policy: allowed and forbidden items, special filters, followers; apparel hit point/quality limits; drug settings per drug; reading book effects |
+| `get_recent_events` | Recent major events (threats, game conditions, colonists downed or killed), with `since_id`, `types` and `limit` filters. See "Major-event feed" |
 | `find_policies_by_items` | Policies that allow all the given items, and those that forbid all of them |
 | `list_colonists_by_policy` | Colonists following one policy |
 | `list_colonists_by_item` | Colonists whose policy allows an item, and those whose policy forbids it |

@@ -82,6 +82,10 @@ namespace ArchoLink
             list.CheckboxLabeled("Let the AI send me messages", ref Settings.notifyFromAI,
                 "Lets AI assistants send you in-game messages and letters on purpose, for example a reminder or a warning " +
                 "about a colonist.");
+            list.CheckboxLabeled("Tell AI apps about major events", ref Settings.eventFeed,
+                "When a raid or other threat arrives, a game condition such as a solar flare starts or ends, or a colonist " +
+                "goes down or dies, connected AI apps get a notification and can look it up with get_recent_events. " +
+                "Nothing is sent to anyone else, and nothing is saved with your colony.");
 
             // Change log
             list.GapLine();
@@ -228,6 +232,15 @@ namespace ArchoLink
         /// <summary>The key the player last copied, so the startup notice stops once they have the current one.</summary>
         public string acknowledgedToken = "";
 
+        /// <summary>
+        /// Send connected AI apps a notification for major events (raids, solar flares, colonists downed or
+        /// killed) and keep them for get_recent_events (issue #32). On by default.
+        /// </summary>
+        public bool eventFeed = true;
+
+        /// <summary>How many recent events get_recent_events keeps (in memory only).</summary>
+        public int eventHistorySize = Events.EventFeed.DefaultHistorySize;
+
         public override void ExposeData()
         {
             Scribe_Values.Look(ref port, "port", DefaultPort);
@@ -236,6 +249,8 @@ namespace ArchoLink
             Scribe_Values.Look(ref notifyFromAI, "notifyFromAI", true);
             Scribe_Values.Look(ref accessToken, "accessToken", "");
             Scribe_Values.Look(ref acknowledgedToken, "acknowledgedToken", "");
+            Scribe_Values.Look(ref eventFeed, "eventFeed", true);
+            Scribe_Values.Look(ref eventHistorySize, "eventHistorySize", Events.EventFeed.DefaultHistorySize);
         }
     }
 
@@ -277,6 +292,7 @@ namespace ArchoLink
                 ChangeTools.Register(server);
                 ColonistSearch.Register(server);
                 NotifyTool.Register(server);
+                Events.EventFeed.Register(server);
                 Tools.Policies.PolicyTools.Register(server);
             }
             catch (Exception e)

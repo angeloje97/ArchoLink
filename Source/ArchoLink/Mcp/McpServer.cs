@@ -8,6 +8,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
+using System.Collections.Concurrent;
 
 namespace ArchoLink.Mcp
 {
@@ -105,6 +106,10 @@ namespace ArchoLink.Mcp
         readonly Action<string> logWarning;
         volatile bool running;
 
+        // Notifications queued from the game thread (QueueNotification), sent by their own thread so a slow
+        // or dead client never makes the game wait.
+        readonly BlockingCollection<JsonObject> outbox = new BlockingCollection<JsonObject>(new ConcurrentQueue<JsonObject>(), 1000);
+
         // Open event streams (GET /mcp), keyed by session id. A session can have more than one.
         readonly object streamsLock = new object();
         readonly Dictionary<string, List<EventStream>> streams = new Dictionary<string, List<EventStream>>();
@@ -197,11 +202,38 @@ namespace ArchoLink.Mcp
             http.Start();
             running = true;
             new Thread(WatchLoop) { IsBackground = true, Name = "ArchoLink MCP watch" }.Start();
+            new Thread(SendLoop) { IsBackground = true, Name = "ArchoLink MCP notifications" }.Start();
+        }
+
+        /// <summary>
+        /// Queues a JSON-RPC notification for every connected client's event stream and returns at once. Safe to
+        /// call from the game thread. If the queue is full (clients not reading), the notification is dropped.
+        /// </summary>
+        public bool QueueNotification(string method, JsonObject parameters)
+        {
+            var message = new JsonObject { ["jsonrpc"] = "2.0", ["method"] = method };
+            if (parameters != null) message["params"] = parameters;
+            return outbox.TryAdd(message);
+        }
+
+        void SendLoop()
+        {
+            try
+            {
+                foreach (var message in outbox.GetConsumingEnumerable())
+                {
+                    if (!running) break;
+                    try { Broadcast(message); }
+                    catch (Exception e) { logWarning("[ArchoLink] Could not send a notification: " + e.Message); }
+                }
+            }
+            catch (ObjectDisposedException) { /* stopped */ }
         }
 
         public void Stop()
         {
             running = false;
+            try { outbox.CompleteAdding(); } catch { /* already completed */ }
             try { http.Stop(); } catch { /* already stopped */ }
             lock (streamsLock)
             {
