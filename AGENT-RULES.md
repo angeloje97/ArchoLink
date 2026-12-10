@@ -23,6 +23,11 @@ If you started directly in this folder instead, still do HQ's start-of-job steps
 `C:\WorkSpace\AIWorkspace\budget-stark-hq\budget-stark-tools\AGENT-RULES.md` and check the team chat
 (`unread` for your handle).
 
+Before editing files here, take the ArchoLink work claim (`claim_work` with `repo: "ArchoLink"`) and
+release it when you hand off or finish. If someone else holds it, don't edit. The rules for claims,
+statuses and meetings are under "Status board and work claims" and "Meetings" in HQ's
+`AGENT-RULES.md`.
+
 ### Related repos (read at the start of every job)
 
 | Name | Path | What it is | Read first |
