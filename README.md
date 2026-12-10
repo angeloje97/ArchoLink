@@ -6,21 +6,42 @@ A RimWorld 1.7 mod that will host an MCP server so AI agents can manage the work
 
 The easiest way: open **Options > Mod settings > ArchoLink**, press **Copy setup prompt**, and paste it
 into the AI app you use (Claude, ChatGPT, Codex or any app that can use a local MCP server). The prompt
-has the live server address and walks the AI through connecting, step by step, without it needing to
-poke around your PC. The settings page also shows whether the server is running and which apps have
+has the live server address and your **connection key**, and walks the AI through connecting, step by
+step, without it needing to poke around your PC. The settings page also shows whether the server is running and which apps have
 connected; opening `http://localhost:7470/health` in a browser should show `"status": "ok"`.
 
 Tip: use your AI app's live voice mode while you play, so you can talk to it without leaving the game.
+
+### Connection key
+
+Every request except `/health` must send `Authorization: Bearer <connection key>`; without it the server
+answers 401 and RimWorld tells you an app was refused. The key is made on first run and kept in the mod
+settings file (RimWorld's config folder, never in saves). The settings page shows it at the top, with
+**Copy setup prompt**, **Copy key only**, **Show key** and **Make a new key**. A new key locks out every app
+still using the old one until you give it a fresh setup prompt. Apps set up before the key existed must
+be updated (for Claude Code: `claude mcp remove --scope user archolink`, then the command below).
+
+### Security and trust model
+
+- **This PC only:** the server opens its own sockets on `127.0.0.1` and `::1`, so nothing on the network can
+  connect. (It doesn't use .NET's `HttpListener`, which on Windows listens on every address.)
+- **No web pages:** the `Host` header must be `localhost`, `127.0.0.1` or `[::1]` (blocks DNS rebinding),
+  and a browser `Origin` header must be a local page.
+- **Key required:** other programs on this PC can't use the tools without the key you gave your AI apps.
+- **What it doesn't protect against:** anything already running as you can read RimWorld's config folder,
+  and so the key. Other RimWorld mods run inside the same game and can patch ArchoLink with Harmony, like
+  any mod. Settings such as Archotech Vision are enforced inside the mod, so an AI app can't bypass them
+  through the tools, but another mod could. Only install mods you trust.
 
 ## Connecting Claude Code
 
 When RimWorld starts with ArchoLink enabled, the mod runs an MCP server at
 `http://localhost:7470/mcp`. Only programs on this PC can reach it. The in-game page under
 **Options > Mod settings > ArchoLink** shows the server status, lets you change the port, and has a
-button that copies the connect command. Add it to Claude Code once:
+button that copies the connect command with your key filled in. Add it to Claude Code once:
 
 ```powershell
-claude mcp add --transport http --scope user archolink http://localhost:7470/mcp
+claude mcp add --transport http --scope user archolink http://localhost:7470/mcp --header "Authorization: Bearer <your key>"
 ```
 
 Then, with RimWorld running and a colony loaded, start Claude Code and ask something like
@@ -30,7 +51,9 @@ Then, with RimWorld running and a colony loaded, start Claude Code and ask somet
 
 Connectors in the Claude app are called from Anthropic's servers, which can't reach `localhost`. Use a
 plugin instead: its MCP server is started on your PC by the desktop app (it runs
-`npx -y mcp-remote http://localhost:7470/mcp`, so Node.js must be installed). The settings page has a
+`npx -y mcp-remote http://localhost:7470/mcp --header "Authorization:${AUTH_HEADER}"` with `AUTH_HEADER`
+set to `Bearer <your key>` in the plugin's `env`, so Node.js must be installed; the header has no space
+because the Claude app on Windows breaks arguments that contain spaces). The settings page has a
 **Save plugin file** button that writes `archolink-plugin.zip` to the Desktop, and a prompt you can give
 Claude to build the same file. Upload it under Settings > Plugins > Browse plugins > Add > Upload plugin.
 The plugin also covers the Code tab, so don't add both the plugin and the `claude mcp add` entry.

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -67,6 +68,14 @@ namespace ArchoLink.Mcp
     ///
     /// It deliberately knows nothing about RimWorld. Game access lives in the tools, which keeps this
     /// class testable outside the game.
+    ///
+    /// Security (issue #5), checked on every request in this order:
+    /// 1. Only this computer can connect: LoopbackHttpServer listens on 127.0.0.1 and ::1 only.
+    /// 2. The Host header must be localhost, 127.0.0.1 or [::1]. A web page using "DNS rebinding" (its own
+    ///    domain name pointed at 127.0.0.1) still sends its own domain as Host, so it is refused.
+    /// 3. A browser Origin header must be a local one. Other web pages are refused.
+    /// 4. Every request except /health must carry "Authorization: Bearer &lt;connection key&gt;", so other
+    ///    programs on this PC can't use the tools without the key the player gave their AI app.
     /// </summary>
     public sealed class McpServer
     {
@@ -92,8 +101,9 @@ namespace ArchoLink.Mcp
         // Tools can be added, removed or toggled while clients are connected, so every access takes this lock.
         readonly object toolsLock = new object();
         readonly Dictionary<string, McpTool> tools = new Dictionary<string, McpTool>();
-        readonly HttpListener listener = new HttpListener();
+        readonly LoopbackHttpServer http;
         readonly Action<string> logWarning;
+        volatile bool running;
 
         // Open event streams (GET /mcp), keyed by session id. A session can have more than one.
         readonly object streamsLock = new object();
@@ -123,12 +133,27 @@ namespace ArchoLink.Mcp
         /// <summary>When the last MCP request arrived (UTC), or null if none yet.</summary>
         public DateTime? LastRequestUtc { get; private set; }
 
+        /// <summary>
+        /// The connection key every request (except /health) must send as "Authorization: Bearer &lt;key&gt;".
+        /// Read on every request, so a new key takes effect immediately. Null or empty turns the check off
+        /// (only for tests).
+        /// </summary>
+        public Func<string> AccessToken { get; set; }
+
+        /// <summary>
+        /// Called (on a background thread) when a request is refused for a missing or wrong key, with a short
+        /// reason. Used to tell the player in-game. Must be cheap and thread-safe.
+        /// </summary>
+        public Action<string> OnUnauthorized { get; set; }
+
+        /// <summary>When a request was last refused for a missing or wrong key (UTC), or null.</summary>
+        public DateTime? LastUnauthorizedUtc { get; private set; }
+
         public McpServer(int port, Action<string> logWarning)
         {
             Port = port;
             this.logWarning = logWarning;
-            // "localhost" (not "+" or "*") keeps it reachable only from this PC and needs no admin rights.
-            listener.Prefixes.Add($"http://localhost:{port}/");
+            http = new LoopbackHttpServer(port, HandleRequest, logWarning);
         }
 
         /// <summary>
@@ -169,14 +194,15 @@ namespace ArchoLink.Mcp
         public void Start()
         {
             lastToolSignature = ToolSignature();
-            listener.Start();
-            new Thread(AcceptLoop) { IsBackground = true, Name = "ArchoLink MCP" }.Start();
+            http.Start();
+            running = true;
             new Thread(WatchLoop) { IsBackground = true, Name = "ArchoLink MCP watch" }.Start();
         }
 
         public void Stop()
         {
-            try { listener.Stop(); } catch { /* already stopped */ }
+            running = false;
+            try { http.Stop(); } catch { /* already stopped */ }
             lock (streamsLock)
             {
                 foreach (var list in streams.Values)
@@ -220,7 +246,7 @@ namespace ArchoLink.Mcp
         void WatchLoop()
         {
             int tick = 0;
-            while (listener.IsListening)
+            while (running)
             {
                 Thread.Sleep(WatchIntervalMs);
                 try
@@ -233,29 +259,26 @@ namespace ArchoLink.Mcp
             }
         }
 
-        void AcceptLoop()
+        void HandleRequest(HttpRequestData request, HttpResponseWriter response)
         {
-            while (listener.IsListening)
-            {
-                HttpListenerContext context;
-                try { context = listener.GetContext(); }
-                catch { break; } // listener stopped
-                ThreadPool.QueueUserWorkItem(_ => HandleRequest(context));
-            }
-        }
-
-        void HandleRequest(HttpListenerContext context)
-        {
-            var request = context.Request;
-            var response = context.Response;
             try
             {
-                // Block web pages from talking to the server (DNS rebinding protection, required by the MCP spec).
-                if (!IsLocalOrigin(request.Headers["Origin"])) { SendStatus(response, 403); return; }
-                string path = request.Url.AbsolutePath.TrimEnd('/');
+                // Web pages may not talk to the server (DNS rebinding and cross-site protection, required by the
+                // MCP spec): the Host must be this PC and any browser Origin must be a local page.
+                if (!IsAllowedHost(request.Header("Host"), Port))
+                {
+                    SendError(response, 403, "Host not allowed. ArchoLink only answers requests to localhost.");
+                    return;
+                }
+                if (!IsLocalOrigin(request.Header("Origin")))
+                {
+                    SendError(response, 403, "Requests from web pages are not allowed.");
+                    return;
+                }
+                string path = request.Path.TrimEnd('/');
 
                 // A simple "is it running?" check a player can open in a browser (and / so it doesn't look broken).
-                if ((path == "/health" || path == "") && (request.HttpMethod == "GET" || request.HttpMethod == "HEAD"))
+                if ((path == "/health" || path == "") && (request.Method == "GET" || request.Method == "HEAD"))
                 {
                     var health = new JsonObject { ["status"] = "ok", ["server"] = "ArchoLink", ["version"] = Version, ["mcpUrl"] = Url };
                     try
@@ -270,20 +293,32 @@ namespace ArchoLink.Mcp
 
                 if (path != "/mcp") { SendStatus(response, 404); return; }
 
-                string sessionId = request.Headers[SessionHeader];
+                // Everything past /health needs the connection key.
+                string keyProblem = CheckAccessToken(request.Header("Authorization"));
+                if (keyProblem != null)
+                {
+                    LastUnauthorizedUtc = DateTime.UtcNow;
+                    try { OnUnauthorized?.Invoke(keyProblem); }
+                    catch (Exception e) { logWarning("[ArchoLink] OnUnauthorized threw: " + e.Message); }
+                    response.AddHeader("WWW-Authenticate", "Bearer realm=\"ArchoLink\"");
+                    SendError(response, 401,
+                        $"ArchoLink refused this connection: {keyProblem}. The player can copy a new setup prompt " +
+                        "(which includes the key) from RimWorld: Options > Mod settings > ArchoLink > Copy setup prompt.");
+                    return;
+                }
 
-                if (request.HttpMethod == "GET") { OpenEventStream(response, sessionId); return; }
-                if (request.HttpMethod == "DELETE") { EndSession(sessionId); SendStatus(response, 200); return; }
-                if (request.HttpMethod != "POST")
+                string sessionId = request.Header(SessionHeader);
+
+                if (request.Method == "GET") { OpenEventStream(response, sessionId); return; }
+                if (request.Method == "DELETE") { EndSession(sessionId); SendStatus(response, 200); return; }
+                if (request.Method != "POST")
                 {
                     response.AddHeader("Allow", "GET, POST, DELETE");
                     SendStatus(response, 405);
                     return;
                 }
 
-                string body;
-                using (var reader = new StreamReader(request.InputStream, Encoding.UTF8))
-                    body = reader.ReadToEnd();
+                string body = request.Body;
 
                 JsonNode message;
                 try { message = JsonNode.Parse(body); }
@@ -386,13 +421,11 @@ namespace ArchoLink.Mcp
 
         // ---- Event streams (server-to-client messages) ----
 
-        void OpenEventStream(HttpListenerResponse response, string sessionId)
+        void OpenEventStream(HttpResponseWriter response, string sessionId)
         {
-            response.StatusCode = 200;
-            response.ContentType = "text/event-stream";
-            response.SendChunked = true;
             response.AddHeader("Cache-Control", "no-cache");
             if (!string.IsNullOrEmpty(sessionId)) response.AddHeader(SessionHeader, sessionId);
+            if (!response.StartStream(200, "text/event-stream")) return;
 
             var stream = new EventStream(response);
             // Send something right away so the client sees the stream is open.
@@ -447,44 +480,14 @@ namespace ArchoLink.Mcp
         /// <summary>One open GET /mcp response that we write Server-Sent Events into.</summary>
         sealed class EventStream
         {
-            readonly HttpListenerResponse response;
-            readonly object writeLock = new object();
-            bool closed;
+            readonly HttpResponseWriter response;
 
-            public EventStream(HttpListenerResponse response) => this.response = response;
+            public EventStream(HttpResponseWriter response) => this.response = response;
 
             /// <summary>Returns false if the stream is closed or the write failed.</summary>
-            public bool Write(string text)
-            {
-                lock (writeLock)
-                {
-                    if (closed) return false;
-                    try
-                    {
-                        byte[] bytes = Encoding.UTF8.GetBytes(text);
-                        response.OutputStream.Write(bytes, 0, bytes.Length);
-                        response.OutputStream.Flush();
-                        return true;
-                    }
-                    catch
-                    {
-                        CloseLocked();
-                        return false;
-                    }
-                }
-            }
+            public bool Write(string text) => response.WriteChunk(text);
 
-            public void Close()
-            {
-                lock (writeLock) CloseLocked();
-            }
-
-            void CloseLocked()
-            {
-                if (closed) return;
-                closed = true;
-                try { response.Close(); } catch { /* already gone */ }
-            }
+            public void Close() => response.EndStream();
         }
 
         // ---- JSON-RPC helpers ----
@@ -501,6 +504,52 @@ namespace ArchoLink.Mcp
         static JsonObject Error(JsonNode id, int code, string message) =>
             new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JsonObject { ["code"] = code, ["message"] = message } };
 
+        /// <summary>
+        /// Null if the Authorization header carries the right key (or no key is required), otherwise a short
+        /// reason. Compares in constant time so the key can't be guessed from response timing.
+        /// </summary>
+        string CheckAccessToken(string authorization)
+        {
+            string expected = AccessToken?.Invoke();
+            if (string.IsNullOrEmpty(expected)) return null;
+            const string prefix = "Bearer ";
+            if (string.IsNullOrEmpty(authorization) || !authorization.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return "no connection key was sent";
+            byte[] given = Encoding.UTF8.GetBytes(authorization.Substring(prefix.Length).Trim());
+            byte[] wanted = Encoding.UTF8.GetBytes(expected);
+            return CryptographicOperations.FixedTimeEquals(given, wanted) ? null : "the connection key is wrong or out of date";
+        }
+
+        /// <summary>The Host header must name this PC (with our port, or no port).</summary>
+        internal static bool IsAllowedHost(string host, int port)
+        {
+            if (string.IsNullOrEmpty(host)) return false;
+            string name = host.Trim().ToLowerInvariant();
+            string portText = null;
+            if (name.StartsWith("[", StringComparison.Ordinal))
+            {
+                int close = name.IndexOf(']');
+                if (close < 0) return false;
+                if (close + 1 < name.Length)
+                {
+                    if (name[close + 1] != ':') return false;
+                    portText = name.Substring(close + 2);
+                }
+                name = name.Substring(0, close + 1);
+            }
+            else
+            {
+                int colon = name.IndexOf(':');
+                if (colon >= 0)
+                {
+                    portText = name.Substring(colon + 1);
+                    name = name.Substring(0, colon);
+                }
+            }
+            if (portText != null && portText != port.ToString(System.Globalization.CultureInfo.InvariantCulture)) return false;
+            return name == "localhost" || name == "127.0.0.1" || name == "[::1]";
+        }
+
         static bool IsLocalOrigin(string origin)
         {
             if (string.IsNullOrEmpty(origin)) return true; // non-browser clients like Claude Code send none
@@ -508,21 +557,21 @@ namespace ArchoLink.Mcp
             return uri.IsLoopback;
         }
 
-        static void SendJson(HttpListenerResponse response, JsonObject body, JsonSerializerOptions options = null)
+        static void SendJson(HttpResponseWriter response, JsonObject body, JsonSerializerOptions options = null)
         {
-            byte[] bytes = Encoding.UTF8.GetBytes(body.ToJsonString(options ?? Compact));
-            response.StatusCode = 200;
-            response.ContentType = "application/json";
-            response.ContentLength64 = bytes.Length;
-            response.OutputStream.Write(bytes, 0, bytes.Length);
-            response.Close();
+            response.Send(200, "application/json", Encoding.UTF8.GetBytes(body.ToJsonString(options ?? Compact)));
         }
 
-        static void SendStatus(HttpListenerResponse response, int status)
+        /// <summary>An HTTP error with a short JSON explanation, for people and logs (not JSON-RPC).</summary>
+        static void SendError(HttpResponseWriter response, int status, string message)
         {
-            response.StatusCode = status;
-            response.ContentLength64 = 0;
-            response.Close();
+            response.Send(status, "application/json",
+                Encoding.UTF8.GetBytes(new JsonObject { ["error"] = message }.ToJsonString(Compact)));
+        }
+
+        static void SendStatus(HttpResponseWriter response, int status)
+        {
+            response.Send(status, null, null);
         }
     }
 }

@@ -79,11 +79,12 @@ namespace ArchoLink.Connect
             Text.Font = GameFont.Small;
         }
 
-        static void CopyButton(Listing_Standard list, string label, string text, string what)
+        static void CopyButton(Listing_Standard list, string label, string text, string what, bool containsKey = false)
         {
             if (list.ButtonText(label))
             {
                 GUIUtility.systemCopyBuffer = text;
+                if (containsKey) ConnectionKey.MarkCopied();
                 Messages.Message($"Copied {what} to the clipboard.", MessageTypeDefOf.NeutralEvent, historical: false);
             }
         }
@@ -103,13 +104,13 @@ namespace ArchoLink.Connect
             SubHeading(list, "Chat tab: add the ArchoLink plugin");
             list.Label("Get the plugin file in one of two ways:");
             list.Gap(4f);
-            list.Label("A. Let ArchoLink make it. This saves archolink-plugin.zip, set up for this port, to your Desktop:");
+            list.Label("A. Let ArchoLink make it. This saves archolink-plugin.zip, set up for this port and your connection key, to your Desktop:");
             if (list.ButtonText("Save plugin file"))
                 SavePluginFile(port);
             list.Gap(4f);
             list.Label("B. Or ask Claude to make it. Copy this prompt, paste it into a new chat, and send it:");
-            string prompt = PluginPrompt(port);
-            CopyButton(list, "Copy prompt for Claude", prompt, "the plugin prompt");
+            string prompt = PluginPrompt(port, ConnectionKey.Current);
+            CopyButton(list, "Copy prompt for Claude", prompt, "the plugin prompt", containsKey: true);
             list.Label("   Claude replies with the plugin file. Press its upload/install button if it shows one, " +
                        "or download the file and use the steps below.");
             list.Gap(4f);
@@ -122,17 +123,18 @@ namespace ArchoLink.Connect
             SubHeading(list, "Code tab");
             list.Label("If you added the plugin above, the Code tab already has ArchoLink: nothing else to do. " +
                        "Without the plugin, run this once in a terminal (PowerShell). It also works for Claude Code in a terminal:");
-            string command = ArchoLinkMod.ConnectCommand(port);
-            list.TextEntry(command);
-            CopyButton(list, "Copy command", command, "the connect command");
+            string command = ArchoLinkMod.ConnectCommand(port, ConnectionKey.Current);
+            list.TextEntry(ArchoLinkMod.ConnectCommand(port, ConnectionKey.Masked(ConnectionKey.Current)));
+            CopyButton(list, "Copy command", command, "the connect command (with your key)", containsKey: true);
+            list.Label("Already added ArchoLink before it had a key? Run \"claude mcp remove --scope user archolink\" first, then the command above.");
             list.Label("Use one route or the other, not both, or Claude sees every tool twice.");
             list.Label("Check it in a Code session by typing /mcp: \"archolink\" should be listed as connected.");
 
             list.Gap(4f);
             list.Label("Tip: talk to Claude with voice mode while you play, so you don't have to leave the game to type.");
             list.Gap(4f);
-            list.Label("Changed the port? Make a new plugin file and upload it again (replace the old one), " +
-                       "or run the command again.");
+            list.Label("Changed the port or made a new connection key? Make a new plugin file and upload it again " +
+                       "(replace the old one), or run the command again.");
         }
 
         // ---------------------------------------------------------------- Any other app
@@ -144,19 +146,27 @@ namespace ArchoLink.Connect
                        "setup and walks you through it.");
             list.Gap(4f);
             list.Label($"Doing it yourself: add an MCP server named \"archolink\" with the URL http://localhost:{port}/mcp " +
-                       "(Streamable HTTP, no login). If the app can only start command-based servers, use the command " +
-                       $"npx -y mcp-remote http://localhost:{port}/mcp (needs Node.js 20.18 or newer).");
+                       "(Streamable HTTP) and the header \"Authorization: Bearer <your connection key>\" (copy the key at the " +
+                       "top of this page). If the app can only start command-based servers, use " +
+                       $"npx -y mcp-remote http://localhost:{port}/mcp --header \"Authorization:${{AUTH_HEADER}}\" with the " +
+                       "environment variable AUTH_HEADER set to \"Bearer <your key>\" (needs Node.js 20.18 or newer).");
             list.Gap(4f);
             list.Label("Avoid \"custom connector\" or remote URL options that run in the company's cloud: they can't reach your PC. " +
                        "Start RimWorld first, then fully restart the app so it loads ArchoLink's tools.");
         }
 
-        public static string PluginMcpJson(int port) =>
+        /// <summary>
+        /// The plugin's server entry. mcp-remote sends the key as a header. The header is written as
+        /// "Authorization:${AUTH_HEADER}" (no space) with the value in env, because the Claude app on Windows
+        /// breaks command arguments that contain spaces.
+        /// </summary>
+        public static string PluginMcpJson(int port, string key) =>
             "{\n" +
             "  \"mcpServers\": {\n" +
             "    \"archolink\": {\n" +
             "      \"command\": \"npx\",\n" +
-            $"      \"args\": [\"-y\", \"mcp-remote\", \"http://localhost:{port}/mcp\"]\n" +
+            $"      \"args\": [\"-y\", \"mcp-remote\", \"http://localhost:{port}/mcp\", \"--header\", \"Authorization:${{AUTH_HEADER}}\"],\n" +
+            $"      \"env\": {{ \"AUTH_HEADER\": \"Bearer {key}\" }}\n" +
             "    }\n" +
             "  }\n" +
             "}\n";
@@ -168,11 +178,12 @@ namespace ArchoLink.Connect
             $"  \"description\": \"Connects Claude to a running RimWorld game through the ArchoLink mod's MCP server on port {port}.\"\n" +
             "}\n";
 
-        static string PluginPrompt(int port) =>
+        static string PluginPrompt(int port, string key) =>
             "Please make me a Claude plugin file I can upload, for my local RimWorld MCP server (the ArchoLink mod). " +
-            "Name the plugin \"archolink\". It needs exactly two files:\n\n" +
+            "Name the plugin \"archolink\". It needs exactly two files (the AUTH_HEADER value is my private connection " +
+            "key: copy it exactly and don't repeat it anywhere else):\n\n" +
             ".claude-plugin/plugin.json:\n" + PluginManifestJson(port) + "\n" +
-            ".mcp.json:\n" + PluginMcpJson(port) + "\n" +
+            ".mcp.json:\n" + PluginMcpJson(port, key) + "\n" +
             "Package them as a zip named archolink-plugin.zip (paths with forward slashes, .claude-plugin at the top level) " +
             "and give me the file.";
 
@@ -190,8 +201,9 @@ namespace ArchoLink.Connect
                 using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
                 {
                     WriteEntry(zip, ".claude-plugin/plugin.json", PluginManifestJson(port));
-                    WriteEntry(zip, ".mcp.json", PluginMcpJson(port));
+                    WriteEntry(zip, ".mcp.json", PluginMcpJson(port, ConnectionKey.Current));
                 }
+                ConnectionKey.MarkCopied();
 
                 Messages.Message($"Saved the plugin file to {path}", MessageTypeDefOf.PositiveEvent, historical: false);
                 try { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\""); }

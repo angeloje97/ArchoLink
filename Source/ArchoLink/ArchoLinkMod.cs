@@ -17,7 +17,11 @@ namespace ArchoLink
     {
         public static ArchoLinkSettings Settings { get; private set; }
 
+        /// <summary>This mod's instance, used to open its settings page from elsewhere.</summary>
+        public static ArchoLinkMod Instance { get; private set; }
+
         string portBuffer;
+        bool showKey;
 
         // The page can be taller than the window once tutorials are open, so it sits in a scroll view.
         // IMGUI needs the content height up front; we use the height measured on the previous frame.
@@ -27,6 +31,8 @@ namespace ArchoLink
         public ArchoLinkMod(ModContentPack content) : base(content)
         {
             Settings = GetSettings<ArchoLinkSettings>();
+            Instance = this;
+            _ = Connect.ConnectionKey.Current; // creates and saves the key on first run
         }
 
         public override string SettingsCategory() => "ArchoLink";
@@ -38,11 +44,17 @@ namespace ArchoLink
             var list = new Listing_Standard();
             list.Begin(viewRect);
 
+            McpServer server = ArchoLinkStartup.Server;
+            int promptPort = server?.Port ?? Settings.port;
+
+            // Connection key first: without it no AI app can connect (issue #5).
+            DrawConnectionKey(list, server, promptPort);
+
             // Server status
+            list.GapLine();
             Text.Font = GameFont.Medium;
             list.Label("MCP server");
             Text.Font = GameFont.Small;
-            McpServer server = ArchoLinkStartup.Server;
             if (server != null)
             {
                 list.Label($"Running at {server.Url} (port {server.Port})");
@@ -94,13 +106,10 @@ namespace ArchoLink
             list.Label("Connect any AI app");
             Text.Font = GameFont.Small;
             list.Label("Copy this prompt and paste it into the AI app you use (Claude, ChatGPT, Codex or any app that can use " +
-                       "a local MCP server). It tells the AI how to connect to ArchoLink and walks you through it step by step.");
-            int promptPort = server?.Port ?? Settings.port;
+                       "a local MCP server). It includes your connection key, tells the AI how to connect to ArchoLink, and " +
+                       "walks you through it step by step.");
             if (list.ButtonText("Copy setup prompt"))
-            {
-                GUIUtility.systemCopyBuffer = Connect.SetupPrompt.Build(promptPort);
-                Messages.Message("Setup prompt copied. Paste it into your AI app.", MessageTypeDefOf.NeutralEvent, historical: false);
-            }
+                Connect.ConnectionKey.CopySetupPrompt(promptPort);
             list.Label("Tip: use your AI app's live voice conversation mode while you play, so you can talk to it " +
                        "without leaving the game. Text chat works too, but you'll be switching windows each time.");
             if (server != null && Settings.port != server.Port)
@@ -118,6 +127,59 @@ namespace ArchoLink
             contentHeight = list.CurHeight + 12f;
             list.End();
             Widgets.EndScrollView();
+        }
+
+        /// <summary>
+        /// The "Connection key" section at the top of the page: what it is, the key (hidden unless asked),
+        /// copy buttons, making a new key, and a warning when an app was recently refused.
+        /// </summary>
+        void DrawConnectionKey(Listing_Standard list, McpServer server, int port)
+        {
+            string key = Connect.ConnectionKey.Current;
+            Text.Font = GameFont.Medium;
+            list.Label("Connection key");
+            Text.Font = GameFont.Small;
+
+            if (server?.LastUnauthorizedUtc is DateTime refused && DateTime.UtcNow - refused < TimeSpan.FromHours(1))
+            {
+                GUI.color = ColorLibrary.RedReadable;
+                list.Label($"An AI app was refused {Ago(DateTime.UtcNow - refused)} because it had no key or an old one. " +
+                           "Give it a fresh setup prompt (below), then restart that app.");
+                GUI.color = Color.white;
+            }
+            else if (!Connect.ConnectionKey.Acknowledged)
+            {
+                GUI.color = ColorLibrary.Gold;
+                list.Label("Your AI apps need this key before they can connect. Press \"Copy setup prompt\" and paste it " +
+                           "into each app's chat: the AI adds the key to its own settings.");
+                GUI.color = Color.white;
+            }
+
+            list.Label("ArchoLink only accepts AI apps that send this key, so other programs on your PC can't control " +
+                       "your colony. Treat it like a password: share it only with your own AI apps.");
+            list.Label("Key: " + (showKey ? key : Connect.ConnectionKey.Masked(key)));
+
+            Rect row = list.GetRect(30f);
+            float w = (row.width - 18f) / 4f;
+            if (Widgets.ButtonText(new Rect(row.x, row.y, w, row.height), "Copy setup prompt"))
+                Connect.ConnectionKey.CopySetupPrompt(port);
+            if (Widgets.ButtonText(new Rect(row.x + (w + 6f), row.y, w, row.height), "Copy key only"))
+                Connect.ConnectionKey.CopyKey();
+            if (Widgets.ButtonText(new Rect(row.x + 2 * (w + 6f), row.y, w, row.height), showKey ? "Hide key" : "Show key"))
+                showKey = !showKey;
+            if (Widgets.ButtonText(new Rect(row.x + 3 * (w + 6f), row.y, w, row.height), "Make a new key"))
+            {
+                Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
+                    "Make a new connection key?\n\nEvery AI app using the current key will be refused until you give it " +
+                    "the new one (copy the setup prompt again and paste it into each app).",
+                    () =>
+                    {
+                        Connect.ConnectionKey.Regenerate();
+                        Messages.Message("New connection key made. Give your AI apps a fresh setup prompt.",
+                            MessageTypeDefOf.CautionInput, historical: false);
+                    },
+                    destructive: true));
+            }
         }
 
         /// <summary>"Connected apps: Claude Code (5 min ago)", from the server's record of initialize calls.</summary>
@@ -138,8 +200,8 @@ namespace ArchoLink
             t.TotalMinutes < 60 ? $"{(int)t.TotalMinutes} min ago" :
             $"{(int)t.TotalHours} h ago";
 
-        public static string ConnectCommand(int port) =>
-            $"claude mcp add --transport http --scope user archolink http://localhost:{port}/mcp";
+        public static string ConnectCommand(int port, string key) =>
+            $"claude mcp add --transport http --scope user archolink http://localhost:{port}/mcp --header \"Authorization: Bearer {key}\"";
     }
 
     /// <summary>Saved settings. ExposeData is how RimWorld reads and writes them to its config folder.</summary>
@@ -157,12 +219,23 @@ namespace ArchoLink
         /// <summary>Let the AI send messages and letters on purpose with notify_player. On by default.</summary>
         public bool notifyFromAI = true;
 
+        /// <summary>
+        /// The connection key AI apps must send (see Connect/ConnectionKey). Created on first run. Kept in the
+        /// mod settings file in RimWorld's config folder, never in saves.
+        /// </summary>
+        public string accessToken = "";
+
+        /// <summary>The key the player last copied, so the startup notice stops once they have the current one.</summary>
+        public string acknowledgedToken = "";
+
         public override void ExposeData()
         {
             Scribe_Values.Look(ref port, "port", DefaultPort);
             Scribe_Values.Look(ref archotechVision, "archotechVision", false);
             Scribe_Values.Look(ref notifyFromTools, "notifyFromTools", true);
             Scribe_Values.Look(ref notifyFromAI, "notifyFromAI", true);
+            Scribe_Values.Look(ref accessToken, "accessToken", "");
+            Scribe_Values.Look(ref acknowledgedToken, "acknowledgedToken", "");
         }
     }
 
@@ -191,6 +264,8 @@ namespace ArchoLink
                     {
                         ["colonyLoaded"] = Current.ProgramState == ProgramState.Playing,
                     },
+                    AccessToken = () => Connect.ConnectionKey.Current,
+                    OnUnauthorized = Connect.ConnectionKey.ReportRefused,
                     Instructions = "ArchoLink connects you to a running RimWorld game. " +
                                    "Call list_colonists first to get colonist names and ids. " +
                                    "Every change a tool makes is logged and can be reverted with undo (and re-applied with redo); " +
@@ -216,7 +291,8 @@ namespace ArchoLink
             {
                 server.Start();
                 Server = server;
-                Log.Message($"[ArchoLink] MCP server listening at {server.Url}");
+                Log.Message($"[ArchoLink] MCP server listening at {server.Url} (this PC only; AI apps need the connection key)");
+                LongEventHandler.ExecuteWhenFinished(() => Connect.ConnectionKey.ShowStartupNoticeIfNeeded(port));
             }
             catch (Exception e)
             {
