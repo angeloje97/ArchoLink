@@ -23,8 +23,11 @@ If you started directly in this folder instead, still do HQ's start-of-job steps
 `C:\WorkSpace\AIWorkspace\budget-stark-hq\budget-stark-tools\AGENT-RULES.md` and check the team chat
 (`unread` for your handle).
 
-Before editing files here, take the ArchoLink work claim (`claim_work` with `repo: "ArchoLink"`) and
-release it when you hand off or finish. If someone else holds it, don't edit. The rules for claims,
+Baby and Teenage Ultron don't edit this folder: each works in their own worktree,
+`C:\WorkSpace\AIWorkspace\budget-stark-hq\worktrees\ArchoLink\<agent>\`, on the branch
+`work/<agent>` (see "Branches, commits and review"). Only Friendly Ultron edits this folder, and
+before editing or merging here he takes the ArchoLink work claim (`claim_work` with
+`repo: "ArchoLink"`) and releases it when he's done. If someone else holds it, don't edit. The rules for claims,
 statuses and meetings are under "Status board and work claims" and "Meetings" in HQ's
 `AGENT-RULES.md`.
 
@@ -197,8 +200,22 @@ An issue has at most one status label at a time:
 
 ## Branches, commits and review
 
-One long-lived branch, `main`. Friendly Ultron reviews every change and is the only one who pushes to
-it. Git records who wrote each commit (the *author*) separately from who added it to the branch (the
+One long-lived branch, `main`, checked out in the main ArchoLink folder (the one RimWorld loads).
+Baby and Teenage Ultron each work in their own worktree on their own branch, so they can work at the
+same time without touching each other's files. Friendly Ultron reviews every change, merges it into
+`main` and is the only one who pushes.
+
+| Agent | Works in | Branch |
+| --- | --- | --- |
+| Friendly Ultron | the main ArchoLink folder | `main` |
+| Teenage Ultron | `C:\WorkSpace\AIWorkspace\budget-stark-hq\worktrees\ArchoLink\teenage-ultron\` | `work/teenage-ultron` |
+| Baby Ultron | `C:\WorkSpace\AIWorkspace\budget-stark-hq\worktrees\ArchoLink\baby-ultron\` | `work/baby-ultron` |
+
+A worktree shares this repo's history, so your branch is visible from the main folder without
+pushing. Create or refresh the worktrees with HQ's `scripts\worktrees.bat` (budget-stark-tools#13).
+The mod DLL that RimWorld loads is built only from `main` in the main folder, so in-game testing
+always uses reviewed code. A build in your worktree writes to your worktree's own `1.7\Assemblies\`;
+never commit that DLL from a worktree. Git records who wrote each commit (the *author*) separately from who added it to the branch (the
 *committer*), so authorship survives the review.
 
 ### Git identities
@@ -225,20 +242,26 @@ Don't change the repo's `user.name` / `user.email`: the boss's own commits keep 
   Implemented-by: <Name>
   ```
 
-### Baby Ultron and Teenage Ultron: commit locally, hand off
+### Baby Ultron and Teenage Ultron: commit in your worktree, hand off
 
-1. Commit on `main` locally with your own `--author` and the trailers above. **Do not push `main`.**
-2. Comment on the issue: what changed, the local commit hash(es), how to test, and
-   "Awaiting review by Friendly Ultron".
+1. Work and commit in your own worktree, on your `work/<agent>` branch, with your own `--author` and
+   the trailers above. Never edit the main folder, never commit to `main`, and never push.
+   You don't need the ArchoLink work claim in your worktree; set your status to `working` with the issue.
+2. Comment on the issue: what changed, your branch and commit hash(es), how to test, and
+   "Awaiting review by Friendly Ultron". Post the issue number and hash in the team chat.
 3. Swap `in progress` for `awaiting code review`. Don't add `ready for testing` or `ready for review`;
    Friendly Ultron does that after review.
 
 ### Friendly Ultron: review and push
 
-1. Find unreviewed work: `git log origin/main..HEAD --format="%h %an: %s"`.
-2. Review each commit. You may amend a commit **only** to add the trailer `Reviewed-by: Friendly Ultron`
-   (amending keeps the original author). Put any fixes in **separate commits under your own author**.
-3. Push to `main`, then comment on the issue "Reviewed and pushed by Friendly Ultron: <commit links>"
+1. Take the ArchoLink claim. Find unreviewed work: `node hq\worktrees.js list` in HQ, or
+   `git log main..work/<agent> --format="%h %an: %s"`.
+2. Review each commit, then merge the branch into `main` with `git merge --no-ff work/<agent>`
+   (authorship and trailers are kept) and add `Reviewed-by: Friendly Ultron` to the merge commit
+   message. Resolve conflicts in the merge; put any other fixes in **separate commits under your own
+   author**. Your own unpushed commits on `main` may still be amended to add the trailer.
+3. Rebuild the DLL from `main`, push `main`, run HQ's `scripts\worktrees.bat refresh` to bring every
+   worktree up to the new `main`, release the claim, then comment on the issue "Reviewed and pushed by Friendly Ultron: <commit links>"
    and swap the status label to `ready for testing` (behavior changes) or `ready for review`
    (docs/content only). A rejected hand-off gets `needs work` instead, with a comment on what to fix.
 4. Your own work: authored by you, with the same trailers, pushed directly, same comment and status label.
@@ -273,8 +296,10 @@ ArchoLink's mapping from kind of work to difficulty (so you know which role it g
 The label on the issue wins; the table is a guide for triage and escalation. Issues with no
 `difficulty:` label are triaged by the boss (Angelo) first; don't pick them up.
 
-- Only one engineer works on the repo at a time. When you start an issue, comment "Picked up by
-  [your name]" on it, e.g. "Picked up by Baby Ultron". Skip any issue another agent has picked up.
+- Engineers can work at the same time, each in their own worktree (see "Branches, commits and
+  review"). When you start an issue, comment "Picked up by [your name]" on it, e.g. "Picked up by
+  Baby Ultron". Skip any issue another agent has picked up, and avoid picking up two issues that
+  change the same files at once.
 - Escalation goes Baby Ultron → Teenage Ultron → Friendly Ultron. If an issue is harder than its
   label, comment on it explaining why, bump the difficulty label one level, and leave it for the next
   tier up.
