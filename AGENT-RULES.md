@@ -108,6 +108,13 @@ What's specific to ArchoLink:
 - **Testing is in-game.** A behavior section's **How to test:** is manual steps in RimWorld, and the
   comment's test heading is **How to test in-game**. Docs-only sections need no in-game test. The boss
   tests each change in a separate chat and updates the checklist.
+- **The `boss` label** marks what only the boss can act on that isn't an in-game test (a decision,
+  approval, access, or a review only he can do). High- and medium-tier teammates (HQ's `TEAM.md` →
+  Tier: Friendly Ultron, Teenage Ultron, Knockoff Jarvis) add it directly; Baby Ultron and Budget
+  Banner DM Friendly Ultron or Knockoff Jarvis instead. Details in HQ's `rules\issues.md` → Labels.
+- **The project board** ("Budget Stark Industries", user project #2) follows the labels through the
+  "Board sync" Action in `.github\workflows\board-sync.yml`: never move a card by hand. Mapping in
+  HQ's `rules\issues.md` → Project board.
 - **The DLL RimWorld loads is built only from `main`** in the main folder, so the boss always tests
   reviewed code. A build in a worktree writes to that worktree's own `1.7\Assemblies\`; never commit
   that DLL. Friendly Ultron rebuilds from `main` before every push.

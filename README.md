@@ -321,6 +321,23 @@ Each agent needs its own access; set it up by hand, once per machine:
   with Issues: read and write and Contents: read; Friendly Ultron, and anyone pushing `poc/` branches,
   also needs Contents: read and write).
   Check with `gh auth status`.
+- **Project board** ("Budget Stark Industries", https://github.com/users/angeloje97/projects/2):
+  no agent needs board access. Labels are the source of truth and the "Board sync" Action moves the
+  cards with the boss's `PROJECT_TOKEN` secret (angeloje97/budget-stark-tools#22), so every agent keeps
+  the GitHub access above and never edits the board.
+
+  | Agent | Board access needed | Optional, to read the board from the CLI |
+  | --- | --- | --- |
+  | Friendly Ultron, Budget Banner (Claude Code) | None | Classic token or `gh auth login`: add the `read:project` scope |
+  | Teenage Ultron (Antigravity), Baby Ultron (Codex) | None | Same as above, in that tool's terminal |
+  | Knockoff Jarvis (Claude chat app) | None | Reads the board in the browser, or through its GitHub connector |
+
+  Projects permissions are separate from issue permissions: a fine-grained token can't reach a
+  user-owned project at all, and a classic token needs `read:project` to read it (`project` to edit
+  it, which no agent needs). Adding a scope is a change to that agent's access, so only the boss
+  does it (`gh auth refresh -s read:project`). Verify with
+  `gh project view 2 --owner angeloje97`: it prints the board's title instead of
+  "Resource not accessible by personal access token".
 - **Claude Code:** reads `CLAUDE.md`. To talk to the running game, add the MCP server once:
   `claude mcp add --transport http --scope user archolink http://localhost:7470/mcp`.
 - **Codex:** reads `AGENTS.md`. To talk to the running game, add the same URL as a streamable HTTP MCP

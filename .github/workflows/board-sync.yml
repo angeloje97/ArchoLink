@@ -1,0 +1,41 @@
+# Label-to-board sync (angeloje97/budget-stark-tools#22): keeps this repo's issues on the "Budget
+# Stark Industries" project with Status set from labels and Agent from "Picked up by" comments.
+# The script lives in budget-stark-tools (board-sync/board-sync.js), fetched with the PROJECT_TOKEN
+# repo secret, so both repos run the same code.
+name: Board sync
+
+on:
+  issues:
+    types: [opened, reopened, closed, labeled, unlabeled]
+  issue_comment:
+    types: [created, edited]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only print what the backfill would change
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: board-sync-${{ github.event.issue.number || 'backfill' }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: ${{ !github.event.issue.pull_request }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: angeloje97/budget-stark-tools
+          token: ${{ secrets.PROJECT_TOKEN }}
+          sparse-checkout: board-sync
+          persist-credentials: false
+      - name: Sync
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: node board-sync/board-sync.js ${{ github.event_name == 'workflow_dispatch' && 'backfill' || 'event' }}
