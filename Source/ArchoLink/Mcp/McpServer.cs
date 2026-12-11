@@ -151,6 +151,15 @@ namespace ArchoLink.Mcp
         /// </summary>
         public Action<string> OnUnauthorized { get; set; }
 
+        /// <summary>
+        /// Optional one-line header put before every tool result as its own text item (the persona line, issue
+        /// #45). Called on a background thread; null or empty means no header.
+        /// </summary>
+        public Func<string> ResultHeader { get; set; }
+
+        /// <summary>Called (on a background thread) with each tool name before it runs. Must be cheap and thread-safe.</summary>
+        public Action<string> OnToolCalled { get; set; }
+
         /// <summary>When a request was last refused for a missing or wrong key (UTC), or null.</summary>
         public DateTime? LastUnauthorizedUtc { get; private set; }
 
@@ -432,23 +441,36 @@ namespace ArchoLink.Mcp
                 return Error(id, -32602, "Unknown tool: " + name);
 
             var arguments = parameters["arguments"] as JsonObject ?? new JsonObject();
+            try { OnToolCalled?.Invoke(name); }
+            catch (Exception e) { logWarning($"[ArchoLink] Tool-call hook failed: {e.Message}"); }
             try
             {
                 if (tool.ContentHandler != null)
-                    return Result(id, new JsonObject { ["content"] = tool.ContentHandler(arguments), ["isError"] = false });
+                    return Result(id, WithHeader(new JsonObject { ["content"] = tool.ContentHandler(arguments), ["isError"] = false }));
 
                 JsonNode output = tool.Handler(arguments);
-                return Result(id, ToolResult(output?.ToJsonString(Pretty) ?? "null", isError: false));
+                return Result(id, WithHeader(ToolResult(output?.ToJsonString(Pretty) ?? "null", isError: false)));
             }
             catch (McpToolException e)
             {
-                return Result(id, ToolResult(e.Message, isError: true));
+                return Result(id, WithHeader(ToolResult(e.Message, isError: true)));
             }
             catch (Exception e)
             {
                 logWarning($"[ArchoLink] Tool '{name}' threw: {e}");
                 return Result(id, ToolResult("Internal error: " + e.Message, isError: true));
             }
+        }
+
+        /// <summary>Puts the <see cref="ResultHeader"/> line first in a tool result's content.</summary>
+        JsonObject WithHeader(JsonObject result)
+        {
+            string line;
+            try { line = ResultHeader?.Invoke(); }
+            catch { line = null; }
+            if (!string.IsNullOrEmpty(line) && result["content"] is JsonArray content)
+                content.Insert(0, new JsonObject { ["type"] = "text", ["text"] = line });
+            return result;
         }
 
         // ---- Event streams (server-to-client messages) ----

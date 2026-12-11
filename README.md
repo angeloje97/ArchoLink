@@ -128,6 +128,7 @@ Tools so far:
 | `get_def_info` | Live facts about any item or building from the game's definitions: description, market value, base stats, cost, research |
 | `almanac_search` | Searches the Almanac's tips for the player's problem (best first). See "The Almanac Module" |
 | `almanac_get` | One Almanac tip in full, with the tool to check each piece of game data it depends on |
+| `archolink_boot` | Who the AI is in this colony: the active persona's briefing, stage, content level, the "data never bends" rule, example lines and a short colony summary. A neutral offline voice at the main menu. The AI is told to call it first. See "AI personas" |
 
 Policy tools live in `Source/ArchoLink/Tools/Policies/`. `PolicyKind.cs` hides the differences between
 the four kinds (RimWorld stores each in its own database with its own classes), `PolicyChanges.cs`
@@ -191,12 +192,47 @@ Content rules: everything in BSI's own words (no presenter scripts or long quote
 game version and DLC; outdated tips marked `outdated`, not shipped. The schema is in the design file,
 `research\games\2026-12-almanac-module-design.md` in HQ.
 
+### AI personas
+
+ArchoLink's AI speaks as a persona picked from how the colony plays (issues #41-#47). The first three
+are **CLARENT** (companion, the default), **OSRIC** (ship mind) and **PRUDENCE** (overseer). Each has
+an arc of stages, and colony facts are always reported correctly in every persona and stage: the
+persona changes tone, never truth.
+
+- **Data, not code** (#42): each persona is a `PersonaDef` in `1.7/Defs/PersonaDefs/` (other mods can
+  add their own): name, boot briefing (with optional Dark and Unhinged variants), tone rules, stages
+  with overlays and triggers, how it addresses people, event reactions, never-do rules, original sample
+  lines and signal weights. A persona missing a required field is logged once as an `[ArchoLink]` error
+  and skipped. Names live only in the Defs; no franchise names anywhere.
+- **State** (#43): `Personas/PersonaState.cs`, saved in `ArchoLinkGameComponent` as Def names and
+  numbers only. A score per persona (halving every 15 days), a switch when one reaches 20 and leads
+  the active persona by 5, at most once per 5 days, and stage changes at most once per 3 days. Lock
+  switches at once and holds; scores keep moving. Saves without persona data load the default. The
+  rules are plain C# in `Personas/PersonaCore.cs`.
+- **Signals** (#44, `Personas/PersonaSignals.cs`): each signal is a name the Defs weigh. Events:
+  `tale_<TaleDef>` (tale log), `history_<HistoryEventDef>` (e.g. organ harvesting), `colonist_died`,
+  `ai_use` (any tool call), `request_micromanage` / `request_threats` / `request_people` /
+  `request_advice` (tool kinds), `ai_change` / `undo` / `redo` (change log), `feature_disabled`.
+  Daily: `tech_<TechLevel>`, `meme_<MemeDef>`, `storyteller_<Def>`, `colony_day`, `features_off`,
+  `persona_locked`, `colony_near_collapse`. Each stage's `advanceSignals` and `redeemSignals` use the
+  same names.
+- **Boot briefing** (#45): `archolink_boot`, plus a first line on every tool result such as
+  `persona: OSRIC, stage 2 (Doubting), since day 42` (none when personas are off), and the
+  connect-time instructions tell the AI to call `archolink_boot` first.
+- **Letters** (#46): a letter in the new persona's voice when it switches or changes stage, unless
+  personas or "Notify me about AI changes" are off.
+- **Settings** (#47): "AI persona" in the mod settings: the master toggle, content level (Soft, Dark,
+  Unhinged; Soft by default), and for the loaded colony, Auto or a lock to one persona.
+- **Dev mode:** the debug actions menu has an ArchoLink group: show the persona state, add 25 to a
+  persona's score, fire any signal, advance the stage now, skip cooldowns.
+
 ## How the folder is laid out
 
 ```
 ArchoLink/
   About/About.xml          The mod's ID card: name, packageId, supported versions. Required.
   1.7/Assemblies/          Compiled DLLs for RimWorld 1.7. The game loads every DLL here.
+  1.7/Defs/PersonaDefs/    The AI personas, as XML data.
   Almanac/almanac.json     The Almanac Module's verified tips (loaded by HQ's almanac script).
   scripts/restart-archolink.bat  Dev tool: restarts RimWorld and the Claude app so a new build loads.
   Source/
@@ -211,9 +247,10 @@ ArchoLink/
       Connect/             Per-app connect tutorials on the settings page, and the plugin file maker.
       Tools/               The tools the AI can call.
       Almanac/             The Almanac Module: tip loading, search and its two tools.
+      Personas/            AI personas: Def type, state and rules, signal collectors, archolink_boot.
 ```
 
-Other folders you may add later: `Defs/` (XML game data), `Patches/` (XML edits to other defs),
+Other folders you may add later: `Patches/` (XML edits to other defs),
 `Languages/English/Keyed/` (translatable UI strings), `Textures/`.
 
 RimWorld reads the version folder that matches the running game (`1.7/`) plus the mod root, so

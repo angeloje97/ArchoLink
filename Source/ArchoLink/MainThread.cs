@@ -115,6 +115,8 @@ namespace ArchoLink
         public Colonists.JoinTracker Joins = new Colonists.JoinTracker();
         /// <summary>The major-event feed's detector (issue #32). Not saved: it takes stock again after a load.</summary>
         public Events.EventDetector Events = new Events.EventDetector();
+        /// <summary>The colony's AI persona: active persona, stage, scores, Auto / Lock (issues #41-#47).</summary>
+        public ArchoLink.Personas.PersonaState Personas = new ArchoLink.Personas.PersonaState();
 
         /// <summary>The loaded game's component, or null at the main menu.</summary>
         public static ArchoLinkGameComponent Instance => Current.Game?.GetComponent<ArchoLinkGameComponent>();
@@ -127,14 +129,19 @@ namespace ArchoLink
         {
             Joins.Tick();
             Events.Tick();
+            ArchoLink.Personas.PersonaRuntime.Tick(Personas);
         }
+
+        public override void FinalizeInit() => ArchoLink.Personas.PersonaRuntime.Init(Personas);
 
         public override void ExposeData()
         {
             Scribe_Deep.Look(ref ChangeLog, "changeLog");
             Scribe_Deep.Look(ref Joins, "joins");
+            Scribe_Deep.Look(ref Personas, "personas");
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
+                Personas ??= new ArchoLink.Personas.PersonaState(); // saves made before personas: the default persona
                 ChangeLog ??= new Changes.ChangeLog();
                 Joins ??= new Colonists.JoinTracker(); // older saves: backfilled on the first check
             }
