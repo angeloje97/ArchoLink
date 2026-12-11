@@ -123,6 +123,11 @@ Tools so far:
 | `edit_policy` | Rename, allow/forbid items or categories, special filters, apparel hit points and quality, drug settings. Logged and undoable |
 | `delete_policy` | Deletes a policy, moving its followers to a replacement. Undo restores the policy and its followers |
 | `assign_policy` | Assigns a policy to a list of colonists (or all). Logged and undoable |
+| `get_colony_overview` | Storyteller and difficulty (threat scale, wealth-independent mode, permadeath, scenario), colony wealth by category with the current raid points, and the map (biome, hilliness, temperature, days passed, colonists) |
+| `count_resources` | Stored amounts from the resource counter: named `defNames`, or silver, edible nutrition and the largest stocks |
+| `get_def_info` | Live facts about any item or building from the game's definitions: description, market value, base stats, cost, research |
+| `almanac_search` | Searches the Almanac's tips for the player's problem (best first). See "The Almanac Module" |
+| `almanac_get` | One Almanac tip in full, with the tool to check each piece of game data it depends on |
 
 Policy tools live in `Source/ArchoLink/Tools/Policies/`. `PolicyKind.cs` hides the differences between
 the four kinds (RimWorld stores each in its own database with its own classes), `PolicyChanges.cs`
@@ -156,12 +161,43 @@ Adding a tool? Read `CLAUDE.md` and the `add-mcp-tool` skill in `.claude/skills/
 - `Source/ArchoLink/Tools/ColonyTools.cs` holds the tools. New tools go in `Tools/` and get registered
   in `ArchoLinkStartup` (in `ArchoLinkMod.cs`).
 
+### The Almanac Module
+
+The Almanac Module is ArchoLink's diagnostic playbook (issue #35). When a player asks for help, the AI
+searches it (`almanac_search`), reads the best tip (`almanac_get`), checks the live game with the tools
+the tip names (`get_colony_overview`, `count_resources`, `get_def_info`, the colonist tools), and
+answers with the fix that fits this colony.
+
+- **Where the tips live:** `Almanac/almanac.json` in the mod folder, so they ship with each release.
+  Only entries with `status: "verified"` are used. The file is re-read when it changes, so no game
+  restart is needed. A missing or broken file is logged once, and the two Almanac tools say it isn't
+  available; the rest of the mod keeps working.
+- **Search:** BM25 keyword ranking over each tip's title, questions and keywords, with a short synonym
+  list, in plain C# (`Source/ArchoLink/Almanac/AlmanacIndex.cs`).
+- **Facts come from the game:** an item or building's stats are read live from its definition
+  (`get_def_info`), never copied into the JSON, so they match the player's version, DLCs and mods.
+
+**Content pipeline:**
+1. **Clearance Vision** notes from videos go in HQ's `warehouse\rimworld\`.
+2. **Budget Banner** turns them into entries in BSI's own words in HQ's
+   `research\games\2026-12-almanac-rimworld-entries.json`: merges duplicates, checks against the wiki
+   and the current version, and adds `defs`, `diagnose_with`, versions and `status`.
+3. **Knockoff Jarvis or the boss** test the risky tips in-game and mark them `verified`.
+4. **HQ's almanac script** (budget-stark-tools#55) checks the entries file and loads only the verified
+   entries into `Almanac/almanac.json`; an engineer reviews and commits that file here.
+5. Only **verified** entries ship.
+
+Content rules: everything in BSI's own words (no presenter scripts or long quotes); tips tagged with
+game version and DLC; outdated tips marked `outdated`, not shipped. The schema is in the design file,
+`research\games\2026-12-almanac-module-design.md` in HQ.
+
 ## How the folder is laid out
 
 ```
 ArchoLink/
   About/About.xml          The mod's ID card: name, packageId, supported versions. Required.
   1.7/Assemblies/          Compiled DLLs for RimWorld 1.7. The game loads every DLL here.
+  Almanac/almanac.json     The Almanac Module's verified tips (loaded by HQ's almanac script).
   scripts/restart-archolink.bat  Dev tool: restarts RimWorld and the Claude app so a new build loads.
   Source/
     ArchoLink.sln          Open this in Visual Studio or Rider.
@@ -174,6 +210,7 @@ ArchoLink/
       Compat/              Support for other mods (Better Pawn Control keeps its own copy of priorities).
       Connect/             Per-app connect tutorials on the settings page, and the plugin file maker.
       Tools/               The tools the AI can call.
+      Almanac/             The Almanac Module: tip loading, search and its two tools.
 ```
 
 Other folders you may add later: `Defs/` (XML game data), `Patches/` (XML edits to other defs),

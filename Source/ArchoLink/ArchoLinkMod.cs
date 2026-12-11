@@ -297,6 +297,8 @@ namespace ArchoLink
                 PlayerContextTool.Register(server);
                 Events.EventFeed.Register(server);
                 Tools.Policies.PolicyTools.Register(server);
+                ColonyDataTools.Register(server);
+                Almanac.AlmanacTools.Register(server);
             }
             catch (Exception e)
             {
