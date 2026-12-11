@@ -238,3 +238,21 @@ the mouse is over, for `get_player_context`.
 
 Then start RimWorld, open **Mods**, enable **ArchoLink**, and restart when asked. With
 Development mode on (Options), open the debug log and look for `[ArchoLink] MCP server listening at http://localhost:7470/mcp`.
+
+## Per-agent setup
+
+Each agent needs its own access; set it up by hand, once per machine:
+
+- **GitHub:** the `gh` CLI, signed in (`gh auth login`, or a fine-grained token for `angeloje97/ArchoLink`
+  with Issues: read and write and Contents: read; Friendly Ultron, and anyone pushing `poc/` branches,
+  also needs Contents: read and write).
+  Check with `gh auth status`.
+- **Claude Code:** reads `CLAUDE.md`. To talk to the running game, add the MCP server once:
+  `claude mcp add --transport http --scope user archolink http://localhost:7470/mcp`.
+- **Codex:** reads `AGENTS.md`. To talk to the running game, add the same URL as a streamable HTTP MCP
+  server in its config (`~/.codex/config.toml`).
+- **Google Antigravity:** reads both `AGENTS.md` and `GEMINI.md`. Teenage Ultron's identity comes
+  from his room (`housing\teenage-ultron\GEMINI.md`), not from this repo. Sign in to GitHub with `gh auth login`
+  in Antigravity's terminal or use its GitHub integration. Keep medium issues well-scoped to fit the
+  free plan; if work stalls, hand the issue back with a comment. Antigravity setup is documented here;
+  don't automate it.

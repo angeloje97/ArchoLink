@@ -11,4 +11,4 @@ Budget Stark HQ, one copy for every project (angeloje97/budget-stark-tools#15):
 
 ArchoLink-specific: in issue comments, the test section is **How to test in-game** (numbered steps in
 RimWorld). For docs-only work, say that no in-game test is needed. Status labels, branches and
-review are in `AGENT-RULES.md`.
+review: HQ's `rules\issues.md` and `rules\worktrees.md` (pointers in `AGENT-RULES.md`).
