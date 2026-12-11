@@ -3,6 +3,7 @@
     "name": "ArchoLink Almanac Module",
     "note": "Only verified entries are loaded. This file is written by budget-stark-tools' almanac load script from Budget Banner's research file; don't edit entries here.",
     "loaded": "2026-12-11",
+    "source": "2026-12-almanac-rimworld-entries.json",
     "verified": 0
   },
   "entries": []
