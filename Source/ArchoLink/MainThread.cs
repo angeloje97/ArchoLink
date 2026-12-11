@@ -117,6 +117,8 @@ namespace ArchoLink
         public Events.EventDetector Events = new Events.EventDetector();
         /// <summary>The colony's AI persona: active persona, stage, scores, Auto / Lock (issues #41-#47).</summary>
         public ArchoLink.Personas.PersonaState Personas = new ArchoLink.Personas.PersonaState();
+        /// <summary>The player's consent to the AI identity and the AI's memories for this save (issue #48).</summary>
+        public ArchoLink.Identity.IdentityState Identity = new ArchoLink.Identity.IdentityState();
 
         /// <summary>The loaded game's component, or null at the main menu.</summary>
         public static ArchoLinkGameComponent Instance => Current.Game?.GetComponent<ArchoLinkGameComponent>();
@@ -132,16 +134,22 @@ namespace ArchoLink
             ArchoLink.Personas.PersonaRuntime.Tick(Personas);
         }
 
-        public override void FinalizeInit() => ArchoLink.Personas.PersonaRuntime.Init(Personas);
+        public override void FinalizeInit()
+        {
+            ArchoLink.Identity.IdentityRuntime.Init(Identity); // first: the persona header depends on consent
+            ArchoLink.Personas.PersonaRuntime.Init(Personas);
+        }
 
         public override void ExposeData()
         {
             Scribe_Deep.Look(ref ChangeLog, "changeLog");
             Scribe_Deep.Look(ref Joins, "joins");
             Scribe_Deep.Look(ref Personas, "personas");
+            Scribe_Deep.Look(ref Identity, "identity");
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 Personas ??= new ArchoLink.Personas.PersonaState(); // saves made before personas: the default persona
+                Identity ??= new ArchoLink.Identity.IdentityState(); // saves made before #48: ask on load, no memories
                 ChangeLog ??= new Changes.ChangeLog();
                 Joins ??= new Colonists.JoinTracker(); // older saves: backfilled on the first check
             }

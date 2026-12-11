@@ -67,11 +67,20 @@ namespace ArchoLink.Events
 
         public static bool Enabled => ArchoLinkMod.Settings?.eventFeed ?? true;
 
+        /// <summary>The detector runs when the feed is on or the AI's memory needs events (issue #48).</summary>
+        public static bool DetectorNeeded => Enabled || Identity.IdentityRuntime.MemoryActive;
+
         static int HistorySize => Math.Max(1, ArchoLinkMod.Settings?.eventHistorySize ?? DefaultHistorySize);
 
-        /// <summary>Records an event and queues it for connected clients. Never throws.</summary>
+        /// <summary>
+        /// Records an event and queues it for connected clients (when the feed is on), and gives it to the AI's
+        /// memory (#48). Main thread. Never throws.
+        /// </summary>
         public static void Publish(GameEvent e)
         {
+            try { Identity.IdentityRuntime.RecordEvent(e); }
+            catch (Exception ex) { Log.WarningOnce($"[ArchoLink] Could not record a memory: {ex.Message}", 0x5E7F); }
+            if (!Enabled) return;
             try
             {
                 lock (historyLock)

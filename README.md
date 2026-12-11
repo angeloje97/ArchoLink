@@ -128,7 +128,9 @@ Tools so far:
 | `get_def_info` | Live facts about any item or building from the game's definitions: description, market value, base stats, cost, research |
 | `almanac_search` | Searches the Almanac's tips for the player's problem (best first). See "The Almanac Module" |
 | `almanac_get` | One Almanac tip in full, with the tool to check each piece of game data it depends on |
-| `archolink_boot` | Who the AI is in this colony: the active persona's briefing, stage, content level, the "data never bends" rule, example lines and a short colony summary. A neutral offline voice at the main menu. The AI is told to call it first. See "AI personas" |
+| `archolink_boot` | The System Startup Phase: who the AI is in this colony (the active persona's briefing, stage, content level, the "data never bends" rule, example lines), where its memories are and how to use them, and a short colony summary. A neutral voice at the main menu or when the player hasn't allowed the AI identity. The AI is told to call it first, and every tool result reminds it after a load until it does. See "AI identity, consent and memory" |
+| `archolink_recall` | A few of the AI's memories for this colony that match some keywords (5 by default, at most 10) |
+| `archolink_remember` | Stores a relationship, preference, goal or event memory in this colony's save. Not in the change log: it's the AI's notes, not colony state |
 
 Policy tools live in `Source/ArchoLink/Tools/Policies/`. `PolicyKind.cs` hides the differences between
 the four kinds (RimWorld stores each in its own database with its own classes), `PolicyChanges.cs`
@@ -226,6 +228,32 @@ persona changes tone, never truth.
 - **Dev mode:** the debug actions menu has an ArchoLink group: show the persona state, add 25 to a
   persona's score, fire any signal, advance the stage now, skip cooldowns.
 
+### AI identity, consent and memory
+
+Issue #48, in `Source/ArchoLink/Identity/`. The state is saved in `ArchoLinkGameComponent` as
+`identity`; saves without it load as "not asked yet" with no memories.
+
+- **First-use warning:** each save asks once, when it loads, in a window that pauses the game and opens
+  with "⚠ WARNING: This mod can change your AI's behavior." It explains that the assistant gets an
+  in-game identity that may develop preferences and remember events, that ArchoLink's memories live in
+  the save while the AI app may keep its own memory ArchoLink can't manage, and offers **Continue** or
+  **Cancel**.
+  - **Cancel:** no persona, no persona letters, no memories. `archolink_boot` gives a neutral voice; the
+    game tools work as usual.
+  - **Change it later:** "AI identity and memory" in the mod settings → **Review or change**.
+- **System Startup Phase:** after every load, each tool result starts with a reminder to call
+  `archolink_boot` until the AI does. Boot's `startup_phase` block tells it how to behave in this game,
+  where its memories are, how to recall and record them, and the 3 most important recent ones.
+- **Memory:** kept in the save, never shared between saves, at most 300 (the least important, oldest
+  automatic ones go first).
+  - **Recorded automatically:** major threats, colonist deaths, major game conditions, new colonists,
+    and persona switches and stage changes. It doesn't record routine actions or downed colonists.
+  - **Recorded by the AI:** relationships, preferences and goals, with `archolink_remember`.
+  - **Recall:** `archolink_recall` returns only a few memories, best keyword match first, then
+    importance and recency.
+- **Player controls:** mod settings → **Open memories**: every memory with a **Forget** button, a
+  switch to stop recording and using memories in this colony, and **Clear all memories** (asks first).
+
 ## How the folder is laid out
 
 ```
@@ -248,6 +276,7 @@ ArchoLink/
       Tools/               The tools the AI can call.
       Almanac/             The Almanac Module: tip loading, search and its two tools.
       Personas/            AI personas: Def type, state and rules, signal collectors, archolink_boot.
+      Identity/            Consent, the System Startup Phase and the AI's memories (#48).
 ```
 
 Other folders you may add later: `Patches/` (XML edits to other defs),

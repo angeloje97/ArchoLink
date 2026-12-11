@@ -31,7 +31,7 @@ namespace ArchoLink.Events
         /// <summary>Called every tick by the game component; does real work every CheckInterval ticks.</summary>
         public void Tick()
         {
-            if (!EventFeed.Enabled) { initialized = false; return; }
+            if (!EventFeed.DetectorNeeded) { initialized = false; return; }
             if (Find.TickManager.TicksGame % CheckInterval != 0) return;
             try { Check(); }
             catch (Exception e) { Log.ErrorOnce($"[ArchoLink] Event detection failed: {e}", 0x5E7D); }

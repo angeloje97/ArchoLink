@@ -84,7 +84,10 @@ namespace ArchoLink.Colonists
             foreach (Pawn pawn in PawnsFinder.AllMaps_FreeColonists)
             {
                 if (joins.ContainsKey(pawn.ThingID)) continue;
-                joins[pawn.ThingID] = Detect(pawn, estimated: !initialized && backfill);
+                JoinRecord record = Detect(pawn, estimated: !initialized && backfill);
+                joins[pawn.ThingID] = record;
+                // A live join is a relationship worth remembering (#48); the first-load stock-take isn't.
+                if (initialized) Identity.IdentityRuntime.RecordJoin(record);
             }
             initialized = true;
         }

@@ -92,6 +92,7 @@ namespace ArchoLink
                 "goes down or dies, connected AI apps get a notification and can look it up with get_recent_events. " +
                 "Nothing is sent to anyone else, and nothing is saved with your colony.");
 
+            DrawIdentity(list);
             DrawPersonas(list);
 
             // Change log
@@ -191,6 +192,37 @@ namespace ArchoLink
                     },
                     destructive: true));
             }
+        }
+
+        /// <summary>The "AI identity and memory" section (issue #48): this save's consent and its memories.</summary>
+        static void DrawIdentity(Listing_Standard list)
+        {
+            list.GapLine();
+            Text.Font = GameFont.Medium;
+            list.Label("AI identity and memory");
+            Text.Font = GameFont.Small;
+            var state = ArchoLinkGameComponent.Instance?.Identity;
+            if (Current.ProgramState != ProgramState.Playing || state == null)
+            {
+                list.Label("Each colony asks once whether ArchoLink may give your AI assistant an in-game identity with memories. " +
+                           "Load a colony to see or change its choice and its memories.");
+                return;
+            }
+            string choice = state.consent switch
+            {
+                Identity.IdentityConsent.Allowed => "allowed (persona and memories on)",
+                Identity.IdentityConsent.Declined => "not allowed (neutral voice, no memories)",
+                _ => "not answered yet",
+            };
+            if (list.ButtonTextLabeled($"This colony: {choice}", "Review or change"))
+                Find.WindowStack.Add(new Identity.Dialog_IdentityConsent(firstUse: false));
+            string memory = state.consent != Identity.IdentityConsent.Allowed ? "off (identity not allowed)"
+                : state.memoryOff ? $"switched off, {state.memories.Count} kept" : $"on, {state.memories.Count} memories";
+            if (list.ButtonTextLabeled($"Memories: {memory}", "Open memories"))
+                Find.WindowStack.Add(new Identity.Dialog_AiMemories());
+            GUI.color = Color.gray;
+            list.Label("Memories are saved with this colony. Your AI app may keep its own separate memory, which ArchoLink can't manage or erase.");
+            GUI.color = Color.white;
         }
 
         /// <summary>The "AI persona" section (issue #47): master toggle, content level, and the colony's Auto / Lock.</summary>
@@ -352,10 +384,13 @@ namespace ArchoLink
                     },
                     AccessToken = () => Connect.ConnectionKey.Current,
                     OnUnauthorized = Connect.ConnectionKey.ReportRefused,
-                    ResultHeader = () => Personas.PersonaRuntime.Header,
+                    // Until boot runs after a load, the startup-phase reminder comes first (#48); then the persona line.
+                    ResultHeader = () => Identity.IdentityRuntime.Header ?? Personas.PersonaRuntime.Header,
                     OnToolCalled = Personas.PersonaSignals.ToolCalled,
                     Instructions = "ArchoLink connects you to a running RimWorld game. " +
-                                   "Call archolink_boot first: it tells you which ArchoLink persona to speak as, and gives a short colony summary. " +
+                                   "Call archolink_boot first, and again whenever a colony is loaded: it runs the System Startup Phase, " +
+                                   "telling you how to behave in this game, which ArchoLink persona to speak as, where your memories " +
+                                   "for this save are and how to use them, and gives a short colony summary. " +
                                    "Tool results start with a persona line; when it changes, call archolink_boot again. " +
                                    "Call list_colonists to get colonist names and ids. " +
                                    "Every change a tool makes is logged and can be reverted with undo (and re-applied with redo); " +
@@ -373,6 +408,7 @@ namespace ArchoLink
                 ColonyDataTools.Register(server);
                 Almanac.AlmanacTools.Register(server);
                 Personas.PersonaTools.Register(server);
+                Identity.IdentityTools.Register(server);
             }
             catch (Exception e)
             {

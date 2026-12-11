@@ -26,7 +26,9 @@ namespace ArchoLink.Personas
 
         static volatile string header;
 
-        public static bool Enabled => (ArchoLinkMod.Settings?.personasEnabled ?? true) && PersonaLibrary.All.Count > 0;
+        /// <summary>Personas are on in the settings, there are personas, and the player allowed the AI identity for this save (#48).</summary>
+        public static bool Enabled => (ArchoLinkMod.Settings?.personasEnabled ?? true) && PersonaLibrary.All.Count > 0 &&
+                                      Identity.IdentityRuntime.Allowed;
 
         public static ContentLevel Content => ArchoLinkMod.Settings?.personaContent ?? ContentLevel.Soft;
 
@@ -71,10 +73,15 @@ namespace ArchoLink.Personas
         static void Announce(PersonaState state, PersonaChange change)
         {
             Log.Message($"[ArchoLink] Persona {change}");
-            if (!Enabled || !Notifications.Notify.AutomaticEnabled) return;
+            if (!Enabled) return;
             PersonaDef def = state.ActiveDef;
             if (def == null) return;
             PersonaStage stage = state.ActiveStage;
+            // Part of the identity's memory (#48): who it has become, and when.
+            Identity.IdentityRuntime.RecordPersona(change.Kind == PersonaChangeKind.Switched
+                ? $"My core personality shifted: I now speak as {def.Name}."
+                : $"As {def.Name}, I moved to stage {change.ToStage} ({stage?.label}).");
+            if (!Notifications.Notify.AutomaticEnabled) return;
             string line = PickLine(def, "shift", state.Core.Stage, Content);
             string title, body;
             if (change.Kind == PersonaChangeKind.Switched)
@@ -121,10 +128,24 @@ namespace ArchoLink.Personas
                     "ArchoLink is offline: RimWorld is at the main menu with no colony loaded. Speak in a plain, neutral, " +
                     "helpful voice. Tell the player to load a colony; then call archolink_boot again to get the persona.");
 
+            Identity.IdentityRuntime.MarkBooted();
+            // Until the player continues past the first-use warning, no persona or behavior instructions (#48).
+            if (!Identity.IdentityRuntime.Allowed)
+                return Neutral("no_consent", Identity.IdentityRuntime.Consent == Identity.IdentityConsent.Declined
+                    ? "The player chose not to allow ArchoLink's AI identity in this colony. Speak in a plain, neutral, helpful " +
+                      "voice, keep no persona and don't use ArchoLink memories. The game tools work as usual. Don't ask about it " +
+                      "again; the player can change it in ArchoLink's mod settings."
+                    : "The player hasn't answered ArchoLink's first-use warning for this colony yet (it is open in the game). " +
+                      "Speak in a plain, neutral, helpful voice until then, and call archolink_boot again after they answer.");
+
             PersonaState state = ArchoLinkGameComponent.Instance.Personas;
             if (!Enabled || state?.ActiveDef == null)
-                return Neutral("neutral",
+            {
+                JsonObject neutral = Neutral("neutral",
                     "Personas are switched off in ArchoLink's mod settings. Speak in a plain, neutral, helpful voice.");
+                neutral["startup_phase"] = Identity.IdentityRuntime.StartupPhase();
+                return neutral;
+            }
 
             PersonaDef def = state.ActiveDef;
             PersonaStage stage = state.ActiveStage;
@@ -151,6 +172,7 @@ namespace ArchoLink.Personas
                 ["never_do"] = new JsonArray(def.neverDo.Select(n => (JsonNode)n).ToArray()),
                 ["example_lines"] = lines,
                 ["colony"] = ColonySummary(),
+                ["startup_phase"] = Identity.IdentityRuntime.StartupPhase(),
                 ["note"] = "Speak as this persona for the rest of the session. Every tool result starts with a persona " +
                            "line; if it names a different persona or stage, call archolink_boot again. The example lines " +
                            "show the voice: write new lines, don't repeat them.",
