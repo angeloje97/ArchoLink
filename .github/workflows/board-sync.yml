@@ -25,7 +25,9 @@ concurrency:
 
 jobs:
   sync:
-    if: ${{ !github.event.issue.pull_request }}
+    # Comments only matter when they name who picked the issue up (the Agent field); every other
+    # comment is skipped before a runner starts, so it uses no Actions minutes.
+    if: ${{ !github.event.issue.pull_request && (github.event_name != 'issue_comment' || contains(github.event.comment.body, 'picked up by')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
