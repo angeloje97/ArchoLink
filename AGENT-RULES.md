@@ -55,6 +55,8 @@ which repo" in HQ's `AGENT-RULES.md`.
 - Game data may only be touched on the main thread: wrap game access in `MainThread.Run(...)`.
 - Throw `McpToolException` for errors the AI should read; validate everything before changing anything.
 - The owner is new to RimWorld modding: explain modding concepts plainly in comments, docs and replies.
+- In-game UI (windows, buttons, letters) follows HQ's `rules\ui-ux.md`: its universal rules, styled like
+  RimWorld's vanilla UI rather than the web house style.
 
 ## MCP tool conventions
 
