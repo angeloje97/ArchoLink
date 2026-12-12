@@ -19,9 +19,12 @@ on:
 permissions:
   contents: read
 
+# A burst of label changes on one issue becomes one run (budget-stark-tools#89): a newer issue event
+# cancels the run still waiting below, and the last event carries the final labels. Backfills and
+# comment runs are never cancelled.
 concurrency:
-  group: board-sync-${{ github.event.issue.number || 'backfill' }}
-  cancel-in-progress: false
+  group: board-sync-${{ github.event.issue.number || 'backfill' }}-${{ github.event_name == 'issues' && 'issue' || 'other' }}
+  cancel-in-progress: ${{ github.event_name == 'issues' }}
 
 jobs:
   sync:
@@ -36,6 +39,9 @@ jobs:
           token: ${{ secrets.PROJECT_TOKEN }}
           sparse-checkout: board-sync
           persist-credentials: false
+      - name: Wait for a burst of label changes to settle
+        if: ${{ github.event_name == 'issues' && (github.event.action == 'labeled' || github.event.action == 'unlabeled') }}
+        run: sleep 15
       - name: Sync
         env:
           PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
