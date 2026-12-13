@@ -1,6 +1,6 @@
 # ArchoLink
 
-A RimWorld 1.7 mod that will host an MCP server so AI agents can manage the work tab, schedules, and policies.
+A RimWorld 1.7 mod that hosts an MCP server so AI agents can manage the work tab, schedules, and policies.
 
 ## Connecting any AI app
 
