@@ -2,9 +2,48 @@
   "meta": {
     "name": "ArchoLink Almanac Module",
     "note": "Only verified entries are loaded. This file is written by budget-stark-tools' almanac load script from Budget Banner's research file; don't edit entries here.",
-    "loaded": "2026-12-11",
+    "loaded": "2026-12-16",
     "source": "2026-12-almanac-rimworld-entries.json",
-    "verified": 0
+    "verified": 1
   },
-  "entries": []
+  "entries": [
+    {
+      "id": "archolink-prompt-permissions",
+      "type": "mechanic",
+      "category": "ArchoLink",
+      "title": "Choose when ArchoLink may send behavior instructions",
+      "questions": [
+        "What does ArchoLink's prompt permission notice mean?",
+        "How do I stop ArchoLink asking before sending its behavior instructions?",
+        "How do I revoke ArchoLink's permission to send prompts?"
+      ],
+      "keywords": [
+        "ArchoLink",
+        "prompt permission",
+        "behavior-changing prompts",
+        "persona",
+        "startup briefing",
+        "allow",
+        "deny",
+        "revoke"
+      ],
+      "answer": "ArchoLink asks before sending your AI assistant instructions that change how it behaves, including its persona and startup briefing. Deny this time keeps that prompt from being sent; ArchoLink does not ask again about the same prompt until it changes or a new game is loaded. Allow this time sends that exact text once, and the next prompt asks again. Allow this session permits prompts until you quit to the menu, load another save, or restart RimWorld. Always allow saves permission in ArchoLink's mod settings until you revoke it. It silences the notices, but the prompts are still listed in the settings. Change or revoke permission at Options > Mod Settings > ArchoLink > Behavior-changing prompts.",
+      "steps": [
+        "Choose Deny this time, Allow this time, Allow this session, or Always allow in the notice.",
+        "To change a saved choice, open Options > Mod Settings > ArchoLink > Behavior-changing prompts; press Revoke to return to asking every time."
+      ],
+      "why": "The notice lets you decide whether persona and startup briefing instructions are sent to your AI assistant.",
+      "applies_when": "ArchoLink shows a behavior-changing prompt notice, or the player asks how its prompt permissions work.",
+      "requires": {
+        "dlc": [],
+        "research": []
+      },
+      "related": [],
+      "sources": [],
+      "status": "verified",
+      "game_versions": [
+        "1.7"
+      ]
+    }
+  ]
 }
