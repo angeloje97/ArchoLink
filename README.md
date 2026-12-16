@@ -128,7 +128,7 @@ Tools so far:
 | `get_def_info` | Live facts about any item or building from the game's definitions: description, market value, base stats, cost, research |
 | `almanac_search` | Searches the Almanac's tips for the player's problem (best first). See "The Almanac Module" |
 | `almanac_get` | One Almanac tip in full, with the tool to check each piece of game data it depends on |
-| `archolink_boot` | The System Startup Phase: who the AI is in this colony (the active persona's briefing, stage, content level, the "data never bends" rule, example lines), where its memories are and how to use them, and a short colony summary. A neutral voice at the main menu or when the player hasn't allowed the AI identity. The AI is told to call it first, and every tool result reminds it after a load until it does. See "AI identity, consent and memory" |
+| `archolink_boot` | The System Startup Phase: who the AI is in this colony (the active persona's briefing, stage, content level, the "data never bends" rule, example lines), where its memories are and how to use them, and a short colony summary. A neutral voice at the main menu or when the player hasn't allowed the AI identity. The AI is told to call it first, and every tool result reminds it after a load until it does. The player allows the behavior instructions first (bottom-right notice); until then it's neutral. See "AI identity, consent and memory" and "Permission for behavior-changing prompts" |
 | `archolink_recall` | A few of the AI's memories for this colony that match some keywords (5 by default, at most 10) |
 | `archolink_remember` | Stores a relationship, preference, goal or event memory in this colony's save. Not in the change log: it's the AI's notes, not colony state |
 
@@ -253,6 +253,26 @@ Issue #48, in `Source/ArchoLink/Identity/`. The state is saved in `ArchoLinkGame
     importance and recency.
 - **Player controls:** mod settings → **Open memories**: every memory with a **Forget** button, a
   switch to stop recording and using memories in this colony, and **Clear all memories** (asks first).
+
+### Permission for behavior-changing prompts
+
+Issue #49, in `Source/ArchoLink/Identity/PromptPermission.cs` and `Window_PromptPermission.cs`.
+`archolink_boot`'s persona briefing and System Startup Phase change how the AI behaves, so they go out only
+after the player allows them.
+
+- **Notice:** the first time boot would send them, a notice opens in the bottom-right corner (it doesn't
+  pause the game). **View the exact prompt** shows the JSON the AI would receive. **Deny this time**,
+  **Allow this time** (that exact text, to one boot call), **Allow this session** (until a quit to the
+  menu, another load, or a restart) or **Always allow** (saved in the mod settings until revoked).
+- **Until the player answers** boot returns a neutral voice (`mode: awaiting_permission`, or
+  `permission_denied` after a deny), and tool results carry no persona line the AI wasn't allowed to see.
+  After an answer, the next tool result tells the AI to call boot again. After a persona change, it says a
+  new briefing is available.
+- **Threads:** the gate runs on the MCP server's thread after the game thread built boot's answer, so a
+  request that times out never uses up an Allow this time.
+- **Review and revoke:** mod settings → **Behavior-changing prompts**: the current permission with
+  **Revoke**, and the last 10 prompts since RimWorld started (also those Always allow sent without a
+  notice), each with what happened and a **View** button.
 
 ## How the folder is laid out
 

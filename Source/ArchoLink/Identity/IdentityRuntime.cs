@@ -34,6 +34,9 @@ namespace ArchoLink.Identity
 
         static IdentityState StateOrNull => ArchoLinkGameComponent.Instance?.Identity;
 
+        /// <summary>Goes up by one every time a colony is loaded or started: one game session (#49). Any thread.</summary>
+        public static int LoadNumber => loadNumber;
+
         /// <summary>The player allowed the AI identity for this save. Any thread.</summary>
         public static bool Allowed => Current.ProgramState == ProgramState.Playing && consentCache == (int)IdentityConsent.Allowed;
 

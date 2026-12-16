@@ -93,6 +93,7 @@ namespace ArchoLink
                 "Nothing is sent to anyone else, and nothing is saved with your colony.");
 
             DrawIdentity(list);
+            DrawPromptPermissions(list);
             DrawPersonas(list);
 
             // Change log
@@ -225,6 +226,50 @@ namespace ArchoLink
             GUI.color = Color.white;
         }
 
+        /// <summary>
+        /// The "Behavior-changing prompts" section (issue #49): the current permission, a way to revoke it, and
+        /// the recent prompts with what happened to each (also those Always allow sent without a notice).
+        /// </summary>
+        static void DrawPromptPermissions(Listing_Standard list)
+        {
+            list.GapLine();
+            Text.Font = GameFont.Medium;
+            list.Label("Behavior-changing prompts");
+            Text.Font = GameFont.Small;
+            list.Label("Before ArchoLink sends your AI assistant instructions that change how it behaves (its persona and " +
+                       "startup briefing), a notice in the bottom-right corner asks you first.");
+
+            switch (Identity.PromptPermission.Choice)
+            {
+                case Identity.PromptChoice.Always:
+                    if (list.ButtonTextLabeled("Permission: Always allow (no notices)", "Revoke"))
+                        Identity.PromptPermission.Revoke();
+                    break;
+                case Identity.PromptChoice.Session:
+                    if (list.ButtonTextLabeled("Permission: allowed for this game session", "Revoke"))
+                        Identity.PromptPermission.Revoke();
+                    break;
+                default:
+                    list.Label("Permission: ask every time.");
+                    break;
+            }
+
+            var recent = Identity.PromptPermission.Recent;
+            if (recent.Count == 0)
+            {
+                GUI.color = Color.gray;
+                list.Label("No behavior-changing prompts since RimWorld started.");
+                GUI.color = Color.white;
+                return;
+            }
+            list.Label("Recent prompts (since RimWorld started, newest first):");
+            foreach (var record in recent)
+            {
+                if (list.ButtonTextLabeled($"{record.Time:HH:mm}  {record.Summary}: {record.Status}", "View"))
+                    Find.WindowStack.Add(new Identity.Dialog_PromptText($"Prompt from {record.Time:HH:mm}: {record.Status}", record.Text));
+            }
+        }
+
         /// <summary>The "AI persona" section (issue #47): master toggle, content level, and the colony's Auto / Lock.</summary>
         static void DrawPersonas(Listing_Standard list)
         {
@@ -342,6 +387,12 @@ namespace ArchoLink
         /// <summary>How dark personas may get. Soft by default.</summary>
         public Personas.ContentLevel personaContent = Personas.ContentLevel.Soft;
 
+        /// <summary>
+        /// "Always allow" for behavior-changing prompts (issue #49): no permission notice until the player
+        /// revokes it. Off by default, so ArchoLink asks first.
+        /// </summary>
+        public bool alwaysAllowPrompts = false;
+
         public override void ExposeData()
         {
             Scribe_Values.Look(ref port, "port", DefaultPort);
@@ -354,6 +405,7 @@ namespace ArchoLink
             Scribe_Values.Look(ref eventHistorySize, "eventHistorySize", Events.EventFeed.DefaultHistorySize);
             Scribe_Values.Look(ref personasEnabled, "personasEnabled", true);
             Scribe_Values.Look(ref personaContent, "personaContent", Personas.ContentLevel.Soft);
+            Scribe_Values.Look(ref alwaysAllowPrompts, "alwaysAllowPrompts", false);
         }
     }
 
@@ -385,7 +437,8 @@ namespace ArchoLink
                     AccessToken = () => Connect.ConnectionKey.Current,
                     OnUnauthorized = Connect.ConnectionKey.ReportRefused,
                     // Until boot runs after a load, the startup-phase reminder comes first (#48); then the persona line.
-                    ResultHeader = () => Identity.IdentityRuntime.Header ?? Personas.PersonaRuntime.Header,
+                    // The persona line only once the player allowed that briefing (#49).
+                    ResultHeader = () => Identity.IdentityRuntime.Header ?? Identity.PromptPermission.Header(Personas.PersonaRuntime.Header),
                     OnToolCalled = Personas.PersonaSignals.ToolCalled,
                     Instructions = "ArchoLink connects you to a running RimWorld game. " +
                                    "Call archolink_boot first, and again whenever a colony is loaded: it runs the System Startup Phase, " +

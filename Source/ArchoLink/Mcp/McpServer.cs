@@ -89,7 +89,8 @@ namespace ArchoLink.Mcp
         static readonly string[] SupportedProtocolVersions = { "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" };
         // Relaxed escaping keeps ' + < > & readable instead of turning them into '-style codes.
         // That is safe here because the output is never embedded in HTML.
-        static readonly JsonSerializerOptions Pretty = new JsonSerializerOptions
+        /// <summary>How tool results are written, so a preview shows exactly what the AI receives (issue #49).</summary>
+        internal static readonly JsonSerializerOptions Pretty = new JsonSerializerOptions
         {
             WriteIndented = true,
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,

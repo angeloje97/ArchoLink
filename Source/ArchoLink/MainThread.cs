@@ -53,6 +53,13 @@ namespace ArchoLink
             return done.Task.Result;
         }
 
+        /// <summary>Queues work for the main thread without waiting for it (for example, opening a window).</summary>
+        public static void Post(Action work) => queue.Enqueue(() =>
+        {
+            try { work(); }
+            catch (Exception e) { Log.Error($"[ArchoLink] Queued main-thread work failed: {e}"); }
+        });
+
         /// <summary>Creates the per-frame pump. Call once, on the main thread, at startup.</summary>
         internal static void StartPump()
         {

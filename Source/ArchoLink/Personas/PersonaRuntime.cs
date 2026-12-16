@@ -99,7 +99,8 @@ namespace ArchoLink.Personas
                     : $"{def.Name} has moved to stage {change.ToStage} ({stage?.label}).";
             }
             if (!line.NullOrEmpty()) body = $"\"{line}\"\n\n{body}";
-            body += "\n\nYour AI assistant learns this on its next ArchoLink call. Persona settings are in ArchoLink's mod settings.";
+            body += "\n\nYour AI assistant learns this once it asks for its new briefing and you allow it (or right away if " +
+                    "you chose Always allow). Persona settings are in ArchoLink's mod settings.";
             Notifications.Notify.Letter(title, body);
         }
 
