@@ -6,31 +6,43 @@ name: Board sync
 
 on:
   issues:
-    types: [opened, reopened, closed, labeled, unlabeled]
+    types: [opened, reopened, closed, labeled, unlabeled, edited]
   issue_comment:
-    types: [created, edited]
+    types: [created, edited, deleted]
   workflow_dispatch:
     inputs:
       dry_run:
         description: Only print what the backfill would change
         type: boolean
         default: true
+      open_only:
+        description: Backfill open issues only
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-# A burst of label changes on one issue becomes one run (budget-stark-tools#89): a newer issue event
-# cancels the run still waiting below, and the last event carries the final labels. Backfills and
-# comment runs are never cancelled.
-concurrency:
-  group: board-sync-${{ github.event.issue.number || 'backfill' }}-${{ github.event_name == 'issues' && 'issue' || 'other' }}
-  cancel-in-progress: ${{ github.event_name == 'issues' }}
-
 jobs:
   sync:
-    # Comments only matter when they name who picked the issue up (the Agent field); every other
-    # comment is skipped before a runner starts, so it uses no Actions minutes.
-    if: ${{ !github.event.issue.pull_request && (github.event_name != 'issue_comment' || contains(github.event.comment.body, 'picked up by')) }}
+    # Only ownership-related body edits and comments need to wake the workflow.
+    if: >-
+      ${{ !github.event.issue.pull_request &&
+        (github.event_name != 'issues' || github.event.action != 'edited' ||
+          (github.event.changes.body &&
+            (contains(github.event.issue.body, '**Owner:**') ||
+              contains(github.event.changes.body.from, '**Owner:**')))) &&
+        (github.event_name != 'issue_comment' ||
+          contains(github.event.comment.body, 'picked up by') ||
+          contains(github.event.comment.body, 'handing over section') ||
+          contains(github.event.comment.body, 'taking over section') ||
+          contains(github.event.changes.body.from, 'picked up by') ||
+          contains(github.event.changes.body.from, 'handing over section') ||
+          contains(github.event.changes.body.from, 'taking over section')) }}
+    # Serialize label and ownership writes per issue. Skipped jobs do not take the group.
+    concurrency:
+      group: board-sync-${{ github.event.issue.number || 'backfill' }}
+      cancel-in-progress: ${{ github.event_name == 'issues' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -46,4 +58,5 @@ jobs:
         env:
           PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          OPEN_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.open_only }}
         run: node board-sync/board-sync.js ${{ github.event_name == 'workflow_dispatch' && 'backfill' || 'event' }}
